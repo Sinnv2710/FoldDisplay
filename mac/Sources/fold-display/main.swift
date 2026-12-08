@@ -86,11 +86,13 @@ actor Controller {
 }
 let controller = Controller()
 
+var phoneName = ""
 server.onClient = { up, hello in
     guard up, let h = hello else { log("phone disconnected: removing the virtual display"); Task { await controller.drop() }; return }
     clip?.resetBaseline()
     if let t = ProcessInfo.processInfo.environment["FD_CLIPTEST"] { DispatchQueue.global().asyncAfter(deadline: .now() + 2) { server.sendClip(t) } }   // test aid: Mac -> phone without touching the Mac pasteboard
-    log("phone connected: screen \(h.w)x\(h.h) @\(h.hz) Hz")
+    phoneName = h.name.isEmpty ? "Phone" : h.name
+    log("phone connected: \(phoneName), screen \(h.w)x\(h.h) @\(h.hz) Hz")
     let (w, hh) = fixedSize ?? (h.w & ~1, h.h & ~1)
     Task { await controller.want(w, hh) }
 }
@@ -168,4 +170,4 @@ if let s = runSeconds { DispatchQueue.main.asyncAfter(deadline: .now() + s) { sh
 
 log("listening on 127.0.0.1:\(port); the display appears when the phone connects (adb reverse + app launch are automatic)")
 if flags.contains("--no-menu") { RunLoop.main.run() }
-MenuBar.run(reconnect: { adb.launch() }, pins: { NSWorkspace.shared.open(URL(fileURLWithPath: PinRules.file)) }) { (server.hasClient, currentPipeline().map { "\($0.width)x\($0.height)" } ?? "no display") }
+MenuBar.run(reconnect: { adb.launch() }, pins: { NSWorkspace.shared.open(URL(fileURLWithPath: PinRules.file)) }) { (server.hasClient, phoneName, currentPipeline().map { "\($0.width)x\($0.height)" } ?? "no display") }

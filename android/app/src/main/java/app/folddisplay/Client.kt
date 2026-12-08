@@ -39,6 +39,8 @@ class Client(
 
     @Volatile private var running = true
     /** Called once when the Mac connection is gone for good (cable out, host quit): the activity closes instead of showing a frozen picture. */
+    /** Name of the Mac that is streaming to this phone (empty until connected). */
+    @Volatile var macName = ""
     @Volatile var onGone: () -> Unit = {}
     /** Text copied on the Mac. */
     @Volatile var onClip: (String) -> Unit = {}
@@ -76,7 +78,7 @@ class Client(
     fun updateScreen(w: Int, h: Int) {
         if (w == screenW && h == screenH) return
         screenW = w; screenH = h
-        try { send(Wire.HELLO) { it.writeShort(w); it.writeShort(h); it.writeShort(hz) } } catch (_: Exception) {}
+        try { send(Wire.HELLO) { it.writeShort(w); it.writeShort(h); it.writeShort(hz); it.write(android.os.Build.MODEL.toByteArray()) } } catch (_: Exception) {}
     }
 
     fun sendClip(text: String) {
@@ -99,7 +101,7 @@ class Client(
     override fun run() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
         while (running) {
-            try { session() } catch (e: Exception) { status = "waiting for Mac (${e.javaClass.simpleName})" }
+            try { session() } catch (e: Exception) { status = if (connectedOnce) "Mac disconnected" else "Waiting for a Mac. Start FoldDisplay on the Mac and keep the cable plugged in." }
             stopDecoder()
             onStatus(status)
             // Lost the Mac after being connected, or never found one for 20 s: quit instead of freezing the screen.
@@ -109,13 +111,14 @@ class Client(
     }
 
     private fun session() {
+        macName = ""
         val s = Socket()
         socket = s
         s.tcpNoDelay = true
         s.connect(InetSocketAddress("127.0.0.1", Wire.PORT), 1000)
         val inp = DataInputStream(s.getInputStream().buffered(1 shl 16))
         out = DataOutputStream(s.getOutputStream().buffered(1 shl 12))
-        send(Wire.HELLO) { it.writeShort(screenW); it.writeShort(screenH); it.writeShort(hz) }
+        send(Wire.HELLO) { it.writeShort(screenW); it.writeShort(screenH); it.writeShort(hz); it.write(android.os.Build.MODEL.toByteArray()) }
         status = "connected"
         connectedOnce = true
         waitKey = true
@@ -126,6 +129,7 @@ class Client(
                 Wire.CONFIG -> {
                     inp.readUnsignedByte()
                     val w = inp.readUnsignedShort(); val h = inp.readUnsignedShort(); val fps = inp.readUnsignedByte()
+                    if (len > 6) { val nb = ByteArray(len - 6); inp.readFully(nb); macName = String(nb, Charsets.UTF_8) }
                     startDecoder(w, h, fps)
                     status = "streaming ${w}x$h@$fps"
                 }

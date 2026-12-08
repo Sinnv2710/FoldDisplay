@@ -31,6 +31,11 @@ mac/.build/release/fold-display
 ```
 The virtual display is created when the phone connects, at the phone's own size, and rebuilds on rotation or fold.
 
+## Why the phone says "Waiting for a Mac"
+The phone cannot find the Mac by itself: the Mac host sets up `adb reverse` and opens the app. If you open the app by hand, the host must already be running (`mac/.build/release/fold-display`, or `--install-login` to start it with the Mac) and the cable plugged in. The phone app closes after 20 s without a Mac.
+
+The phone shows the Mac name under the stats and a menu (the three dots, top right) with "Connected: <Mac> (USB)" and "Close FoldDisplay". The Mac menu bar item shows "Connected: <phone model> (USB)".
+
 ## Touch gestures (phone to Mac mouse)
 - tap = click, quick second tap = double click, hold 0.5 s = right click
 - one finger move = drag

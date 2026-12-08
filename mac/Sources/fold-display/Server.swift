@@ -11,7 +11,7 @@ final class Server {
     private var waitKey = false
     private var config = Data()
 
-    var onClient: ((Bool, (w: Int, h: Int, hz: Int)?) -> Void)?
+    var onClient: ((Bool, (w: Int, h: Int, hz: Int, name: String)?) -> Void)?
     var onKeyRequest: (() -> Void)?
     var onAck: ((Int64) -> Void)?
     var onPong: ((Int64) -> Void)?
@@ -32,6 +32,7 @@ final class Server {
     func setConfig(width: Int, height: Int, fps: Int) {
         q.async {
             var c = Data(); c.putU8(1); c.putU16(UInt16(width)); c.putU16(UInt16(height)); c.putU8(UInt8(fps))
+            c.append(Data((Host.current().localizedName ?? ProcessInfo.processInfo.hostName).utf8))   // lets the phone show which Mac it is talking to
             self.config = message(Msg.config, c)
             self.waitKey = true
             if let conn = self.conn, conn.state == .ready { conn.send(content: self.config, completion: .contentProcessed { _ in }) }
@@ -85,7 +86,7 @@ final class Server {
             rx.removeSubrange(rx.startIndex..<(rx.startIndex + 5 + len))
             switch type {
             case Msg.hello where len >= 6:
-                onClient?(true, (Int(body.u16(0)), Int(body.u16(2)), Int(body.u16(4))))
+                onClient?(true, (Int(body.u16(0)), Int(body.u16(2)), Int(body.u16(4)), String(data: body.dropFirst(6), encoding: .utf8) ?? ""))
             case Msg.ack where len >= 8: onAck?(body.i64(0))
             case Msg.touch where len >= 6: onTouch?(body[body.startIndex], body[body.startIndex + 1], body.u16(2), body.u16(4))
             case Msg.clip: if let t = String(data: body, encoding: .utf8) { onClip?(t) }

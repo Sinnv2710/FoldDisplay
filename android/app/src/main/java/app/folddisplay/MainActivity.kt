@@ -12,7 +12,9 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.view.Gravity
 import android.widget.FrameLayout
+import android.widget.PopupMenu
 import android.widget.TextView
 
 class MainActivity : Activity(), SurfaceHolder.Callback {
@@ -51,6 +53,18 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         val root = FrameLayout(this)
         root.addView(surfaceView, FrameLayout.LayoutParams(-1, -1))
         root.addView(hud, FrameLayout.LayoutParams(-2, -2))
+        val menu = TextView(this).apply {
+            text = "⋮"; textSize = 22f; setTextColor(Color.WHITE); setBackgroundColor(0x66000000.toInt()); setPadding(28, 8, 28, 8)
+            setOnClickListener { v ->
+                PopupMenu(this@MainActivity, v).apply {
+                    val mac = client?.macName.orEmpty()
+                    this.menu.add(0, 1, 0, if (mac.isEmpty()) "No Mac connected" else "Connected: $mac (USB)").isEnabled = false
+                    this.menu.add(0, 2, 1, "Close FoldDisplay")
+                    setOnMenuItemClickListener { if (it.itemId == 2) finishAndRemoveTask(); true }
+                }.show()
+            }
+        }
+        root.addView(menu, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
         setContentView(root)
         // test aid: `--es cliptest TEXT` copies TEXT on the phone after 3 s (exercises phone -> Mac without a keyboard)
         intent?.getStringExtra("cliptest")?.let { t -> root.postDelayed({ clipboard.setPrimaryClip(ClipData.newPlainText("test", t)) }, 3000) }
@@ -74,7 +88,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         val c = client
         if (c != null) { c.updateScreen(width, height); return }
         val hz = display?.refreshRate?.toInt() ?: 60
-        client = Client(holder.surface, width, height, hz, intent?.getIntExtra("dec", 5) ?: 5, intent?.getIntExtra("panel", 0) ?: 0) { s -> runOnUiThread { hud.text = s } }.also { it.onGone = { runOnUiThread { finishAndRemoveTask() } }; it.onClip = { t -> android.util.Log.i("FoldDisplay", "clip from Mac: ${t.length} chars"); runOnUiThread { lastClip = t; clipboard.setPrimaryClip(ClipData.newPlainText("Mac", t)) } } }.also { it.start() }
+        client = Client(holder.surface, width, height, hz, intent?.getIntExtra("dec", 5) ?: 5, intent?.getIntExtra("panel", 0) ?: 0) { s -> runOnUiThread { hud.text = s; if (client?.macName?.isNotEmpty() == true) hud.text = s + "\n" + client?.macName } }.also { it.onGone = { runOnUiThread { finishAndRemoveTask() } }; it.onClip = { t -> android.util.Log.i("FoldDisplay", "clip from Mac: ${t.length} chars"); runOnUiThread { lastClip = t; clipboard.setPrimaryClip(ClipData.newPlainText("Mac", t)) } } }.also { it.start() }
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {

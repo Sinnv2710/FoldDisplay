@@ -4,11 +4,11 @@ import AppKit
 final class MenuBar: NSObject {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let statusLine = NSMenuItem(title: "Waiting for the phone", action: nil, keyEquivalent: "")
-    private let state: () -> (connected: Bool, size: String)
+    private let state: () -> (connected: Bool, phone: String, size: String)
     private let reconnect: () -> Void
     private let pins: () -> Void
 
-    init(reconnect: @escaping () -> Void, pins: @escaping () -> Void, state: @escaping () -> (connected: Bool, size: String)) {
+    init(reconnect: @escaping () -> Void, pins: @escaping () -> Void, state: @escaping () -> (connected: Bool, phone: String, size: String)) {
         self.state = state; self.reconnect = reconnect; self.pins = pins
         super.init()
         let m = NSMenu()
@@ -29,14 +29,14 @@ final class MenuBar: NSObject {
     private func refresh() {
         let s = state()
         item.button?.title = s.connected ? "▣ Fold" : "▢ Fold"
-        statusLine.title = s.connected ? "Streaming \(s.size)" : "Waiting for the phone (plug in the cable)"
+        statusLine.title = s.connected ? "Connected: \(s.phone) (USB), \(s.size)" : "No phone connected (plug in the cable)"
     }
 
     @objc private func editPins() { pins() }
     @objc private func reopen() { reconnect() }
     @objc private func quit() { shutdown() }
 
-    static func run(reconnect: @escaping () -> Void, pins: @escaping () -> Void, state: @escaping () -> (connected: Bool, size: String)) -> Never {
+    static func run(reconnect: @escaping () -> Void, pins: @escaping () -> Void, state: @escaping () -> (connected: Bool, phone: String, size: String)) -> Never {
         NSApplication.shared.setActivationPolicy(.accessory)
         let bar = MenuBar(reconnect: reconnect, pins: pins, state: state)
         withExtendedLifetime(bar) { NSApplication.shared.run() }
