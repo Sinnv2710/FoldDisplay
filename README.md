@@ -122,3 +122,11 @@ Measured on the Fold 7 with a busy screen: 120 Hz at 2184x1968 reaches about 100
 - **Quality** in the popover sets the video bitrate (Standard 25, High 50, Max 100 Mbps). On a wired link it does not change latency; it only helps fast-changing detail.
 - **HEVC** is built in (`FD_CODEC=hevc`, phone decodes it too) but is slower here: encode p50 40 to 50 ms and e2e about 55 ms at 120 Hz, against 13 ms and 22 ms for H.264. H.264 stays the default.
 - `FD_LLRC=0` turns off VideoToolbox low-latency rate control. With it off, fps rose from ~93 to ~100 at 120 Hz with the same latency, so it stays on for steadier bitrate.
+
+## A Mac that does not have FoldDisplay yet
+
+- After about 10 seconds without a Mac, the phone shows "No Mac found yet" with three steps and a **Send the Mac app** button. It sends `FoldDisplay-mac.zip` (kept inside the phone app) through the Android share sheet.
+- On the Mac: unzip, move FoldDisplay to Applications, right-click and Open once (the build is not notarized). Allow Screen Recording and Accessibility from the popover that opens by itself.
+- `adb` is inside the app, so the Mac needs no Android tools. The phone only needs USB debugging on and the "Allow USB debugging" prompt accepted; the popover says when that prompt is waiting.
+- First run turns on start at login. From the next login the app also asks launchd to start it when a Samsung phone is plugged in (USB vendor 0x04E8), even if it was quit. The launchd registration is verified; a real plug-in start is not yet.
+- `tools/make-app.sh` builds in this order: lite Mac app, zip, phone APK with the zip, full Mac app with the APK.
