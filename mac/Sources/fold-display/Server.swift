@@ -15,6 +15,8 @@ final class Server {
     var onKeyRequest: (() -> Void)?
     var onAck: ((Int64) -> Void)?
     var onPong: ((Int64) -> Void)?
+    var onStart: (() -> Void)?
+    var onStop: (() -> Void)?
     var onClip: ((String) -> Void)?
     var onTouch: ((UInt8, UInt8, UInt16, UInt16) -> Void)?
     private(set) var dropped = 0
@@ -89,6 +91,8 @@ final class Server {
                 onClient?(true, (Int(body.u16(0)), Int(body.u16(2)), Int(body.u16(4)), String(data: body.dropFirst(6), encoding: .utf8) ?? ""))
             case Msg.ack where len >= 8: onAck?(body.i64(0))
             case Msg.touch where len >= 6: onTouch?(body[body.startIndex], body[body.startIndex + 1], body.u16(2), body.u16(4))
+            case Msg.start: onStart?()
+            case Msg.stop: onStop?()
             case Msg.clip: if let t = String(data: body, encoding: .utf8) { onClip?(t) }
             case Msg.keyReq: onKeyRequest?()
             case Msg.ping where len >= 8: onPong?(body.i64(0))
@@ -113,6 +117,16 @@ final class Server {
             c.send(content: message(Msg.video, p), completion: .contentProcessed { [weak self] _ in
                 self?.q.async { self?.inflight -= 1 }
             })
+        }
+    }
+
+    /// Tell the phone the host is here and idle (it shows its Connect button). Also forgets the old stream geometry.
+    func sendReady() {
+        q.async {
+            self.config = Data(); self.waitKey = false
+            guard let c = self.conn, c.state == .ready else { return }
+            let name = Host.current().localizedName ?? ProcessInfo.processInfo.hostName
+            c.send(content: message(Msg.ready, Data(name.utf8)), completion: .contentProcessed { _ in })
         }
     }
 

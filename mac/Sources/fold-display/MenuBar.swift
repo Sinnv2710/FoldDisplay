@@ -15,7 +15,7 @@ final class MenuBar: NSObject {
         statusLine.isEnabled = false
         m.addItem(statusLine)
         m.addItem(.separator())
-        let r = NSMenuItem(title: "Reconnect phone", action: #selector(reopen), keyEquivalent: "r"); r.target = self
+        let r = NSMenuItem(title: "Open on phone", action: #selector(reopen), keyEquivalent: "r"); r.target = self
         m.addItem(r)
         let e = NSMenuItem(title: "Edit pinned apps…", action: #selector(editPins), keyEquivalent: ""); e.target = self
         m.addItem(e)
@@ -29,7 +29,7 @@ final class MenuBar: NSObject {
     private func refresh() {
         let s = state()
         item.button?.title = s.connected ? "▣ Fold" : "▢ Fold"
-        statusLine.title = s.connected ? "Connected: \(s.phone) (USB), \(s.size)" : "No phone connected (plug in the cable)"
+        statusLine.title = s.connected ? "\(s.phone) (USB): \(s.size)" : "No phone connected (plug in the cable, open FoldDisplay on it)"
     }
 
     @objc private func editPins() { pins() }

@@ -9,7 +9,7 @@ mkdir -p "$H/.scratch"; [ -x "$H/.scratch/pattern" ] || swiftc -O "$H/tools/patt
 "$H/mac/.build/release/fold-display" --selftest-touch | grep -E "FAIL|ALL" || exit 1   # gestures + pin rules, nothing is posted to the system
 adb -s "$D" shell am force-stop app.folddisplay; sleep 1
 L="$H/.scratch/e2e-host.log"
-FD_TRACE=1 perl -e 'alarm 90; exec @ARGV' "$H/mac/.build/release/fold-display" --no-touch --no-menu --seconds $((S*2+14)) >"$L" 2>&1 & HP=$!
+FD_TRACE=1 perl -e 'alarm 90; exec @ARGV' "$H/mac/.build/release/fold-display" --no-touch --no-menu --launch --seconds $((S*2+14)) >"$L" 2>&1 & HP=$!
 for i in $(seq 1 20); do grep -q "streaming " "$L" && break; sleep 1; done
 grep -q "streaming " "$L" || { echo "FAIL no stream (phone did not connect)"; kill $HP; exit 1; }
 "$H/.scratch/pattern" anim $S >/dev/null & sleep 3
@@ -22,7 +22,7 @@ adb -s "$D" shell input swipe 500 900 800 900 200; sleep 1
 adb -s "$D" shell am force-stop app.folddisplay; sleep 3
 grep -q "virtual display removed" "$L" && echo "PASS_removed" > "$H/.scratch/e2e-flags" || echo "FAIL_removed" > "$H/.scratch/e2e-flags"
 # phone comes back, then the host quits -> the phone app must close by itself (no frozen picture)
-adb -s "$D" shell am start -n app.folddisplay/.MainActivity >/dev/null; for i in $(seq 1 15); do grep -c "streaming " "$L" | grep -q '^[2-9]' && break; sleep 1; done
+adb -s "$D" shell am start -n app.folddisplay/.MainActivity --ez autostart true >/dev/null; for i in $(seq 1 15); do grep -c "streaming " "$L" | grep -q '^[2-9]' && break; sleep 1; done
 sleep 2; kill $HP 2>/dev/null; wait $HP 2>/dev/null
 open_n() { adb -s "$D" shell dumpsys activity activities | grep -c "ActivityRecord.*app.folddisplay"; }
 for i in $(seq 1 10); do [ "$(open_n)" = 0 ] && break; sleep 1; done

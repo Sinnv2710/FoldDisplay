@@ -21,6 +21,9 @@ object Wire {
     const val KEYREQ = 6  // phone -> mac: empty
     const val PING = 7    // both ways: i64, echoed back unchanged
     const val CLIP = 8    // both ways: UTF-8 clipboard text, max 64 KB
+    const val START = 9   // phone -> mac: begin streaming (the Connect button)
+    const val STOP = 10   // phone -> mac: stop streaming, keep the link
+    const val READY = 11  // mac -> phone: host is there and idle; payload = Mac name (UTF-8)
 }
 
 /**
@@ -34,6 +37,7 @@ class Client(
     private val hz: Int,
     private val variant: Int,
     private val panelHz: Int,
+    private val autoStart: Boolean,
     private val onStatus: (String) -> Unit,
 ) : Thread("fd-client") {
 
@@ -41,6 +45,16 @@ class Client(
     /** Called once when the Mac connection is gone for good (cable out, host quit): the activity closes instead of showing a frozen picture. */
     /** Name of the Mac that is streaming to this phone (empty until connected). */
     @Volatile var macName = ""
+    /** 0 = no host yet, 1 = host found and idle (show the Connect button), 2 = streaming. */
+    @Volatile var phase = 0
+    @Volatile var onPhase: (Int) -> Unit = {}
+    private var autoSent = false
+    private fun changePhase(p: Int) { if (phase != p) { phase = p; onPhase(p) } }
+
+    /** The Connect button: ask the Mac to create the display and start streaming. */
+    fun requestStream() { try { send(Wire.START) {} } catch (_: Exception) {} }
+    /** Stop streaming but keep the link, so the button comes back. */
+    fun requestStop() { try { send(Wire.STOP) {} } catch (_: Exception) {} }
     @Volatile var onGone: () -> Unit = {}
     /** Text copied on the Mac. */
     @Volatile var onClip: (String) -> Unit = {}
@@ -101,11 +115,12 @@ class Client(
     override fun run() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
         while (running) {
-            try { session() } catch (e: Exception) { status = if (connectedOnce) "Mac disconnected" else "Waiting for a Mac. Start FoldDisplay on the Mac and keep the cable plugged in." }
+            try { session() } catch (e: Exception) { status = if (connectedOnce) "Mac disconnected" else "No FoldDisplay host found" }
             stopDecoder()
+            changePhase(0)
             onStatus(status)
-            // Lost the Mac after being connected, or never found one for 20 s: quit instead of freezing the screen.
-            if (running && (connectedOnce || SystemClock.elapsedRealtime() - startedAt > 20_000)) { running = false; onGone() }
+            // Lost the Mac after being connected: quit instead of freezing the screen. Never connected: keep waiting (the screen says why).
+            if (running && connectedOnce) { running = false; onGone() }
             if (running) SystemClock.sleep(500)
         }
     }
@@ -132,6 +147,7 @@ class Client(
                     if (len > 6) { val nb = ByteArray(len - 6); inp.readFully(nb); macName = String(nb, Charsets.UTF_8) }
                     startDecoder(w, h, fps)
                     status = "streaming ${w}x$h@$fps"
+                    changePhase(2)
                 }
                 Wire.VIDEO -> {
                     val n = len - 9
@@ -141,6 +157,11 @@ class Client(
                     feed(pts, flags and 1 != 0, n)
                 }
                 Wire.PING -> { val v = inp.readLong(); try { send(Wire.PING) { it.writeLong(v) } } catch (_: Exception) {} }
+                Wire.READY -> {
+                    val b = ByteArray(len); inp.readFully(b); macName = String(b, Charsets.UTF_8)
+                    stopDecoder(); status = "ready"; changePhase(1)
+                    if (autoStart && !autoSent) { autoSent = true; requestStream() }
+                }
                 Wire.CLIP -> { val b = ByteArray(len); inp.readFully(b); onClip(String(b, Charsets.UTF_8)) }
                 else -> inp.skipBytes(len)
             }

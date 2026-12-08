@@ -6,9 +6,10 @@ final class Adb {
     private let serial: String?
     private let port: UInt16
     private let hud: Bool
+    private let launchOnPlug: Bool
 
-    init(serial: String?, port: UInt16, hud: Bool) {
-        self.serial = serial; self.port = port; self.hud = hud
+    init(serial: String?, port: UInt16, hud: Bool, launchOnPlug: Bool) {
+        self.serial = serial; self.port = port; self.hud = hud; self.launchOnPlug = launchOnPlug
         let candidates = ["/opt/homebrew/bin/adb", "/usr/local/bin/adb", NSHomeDirectory() + "/Library/Android/sdk/platform-tools/adb"]
         path = candidates.first { FileManager.default.isExecutableFile(atPath: $0) } ?? "adb"
     }
@@ -43,25 +44,27 @@ final class Adb {
         let target = serial.map { all.contains($0) ? [$0] : [] } ?? Array(all.prefix(1))
         let fresh = Set(target).subtracting(seen)
         seen = Set(target)
-        for s in fresh { setUp(s) }
+        for s in fresh { setUp(s, openApp: launchOnPlug) }
     }
 
     /// Menu bar action: set up and open the app on the plugged-in phone now.
     func launch() {
         Thread.detachNewThread { [self] in
             let all = devices()
-            if let s = serial.flatMap({ all.contains($0) ? $0 : nil }) ?? (serial == nil ? all.first : nil) { setUp(s) }
+            if let s = serial.flatMap({ all.contains($0) ? $0 : nil }) ?? (serial == nil ? all.first : nil) { setUp(s, openApp: true) }
         }
     }
 
-    private func setUp(_ s: String) {
+    /// `openApp`: also open the phone app and let it press Connect itself (--launch, or the menu bar "Open on phone").
+    /// Without it only `adb reverse` is prepared and the user opens the app and presses Connect on the phone.
+    private func setUp(_ s: String, openApp: Bool) {
         if !run(["-s", s, "shell", "pm", "path", "app.folddisplay"]).1.contains("package:"), let apk = apkPath() {
             log("installing the phone app on \(s)")
             run(["-s", s, "install", "-r", apk], timeout: 60)
         }
         run(["-s", s, "reverse", "tcp:\(port)", "tcp:\(port)"])
-        run(["-s", s, "shell", "am", "start", "-n", "app.folddisplay/.MainActivity", "--ez", "hud", hud ? "true" : "false"])
-        log("phone \(s) set up and app started")
+        if openApp { run(["-s", s, "shell", "am", "start", "-n", "app.folddisplay/.MainActivity", "--ez", "hud", hud ? "true" : "false", "--ez", "autostart", "true"]) }
+        log("phone \(s) ready" + (openApp ? ", app opened" : ": open FoldDisplay on the phone and press Connect"))
     }
 
     /// APK next to the binary (repo layout) or from FOLDDISPLAY_APK.

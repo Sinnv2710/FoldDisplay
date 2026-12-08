@@ -25,16 +25,21 @@ Phone app:
 cd android && sh ./gradlew :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
-Start the host. It sets up `adb reverse`, installs the phone app if missing (APK from `android/app/build/outputs/apk/debug/` or `FOLDDISPLAY_APK`), launches it, and shows a menu bar item:
+Start the host. It sets up `adb reverse`, installs the phone app if missing (APK from `android/app/build/outputs/apk/debug/` or `FOLDDISPLAY_APK`) and shows a menu bar item:
 ```
 mac/.build/release/fold-display
 ```
 The virtual display is created when the phone connects, at the phone's own size, and rebuilds on rotation or fold.
 
-## Why the phone says "Waiting for a Mac"
-The phone cannot find the Mac by itself: the Mac host sets up `adb reverse` and opens the app. If you open the app by hand, the host must already be running (`mac/.build/release/fold-display`, or `--install-login` to start it with the Mac) and the cable plugged in. The phone app closes after 20 s without a Mac.
+## How to connect
+1. Keep the host running on the Mac (menu bar item). Easiest: `mac/.build/release/fold-display --install-login`.
+2. Plug the phone in. The host prepares `adb reverse` and installs the app if it is missing.
+3. Open FoldDisplay on the phone. It shows "Found <Mac name> (USB)" and a **Connect display** button.
+4. Press it. The Mac creates the display and streams. The three-dot menu (top right) has "Disconnect display" and "Close FoldDisplay".
 
-The phone shows the Mac name under the stats and a menu (the three dots, top right) with "Connected: <Mac> (USB)" and "Close FoldDisplay". The Mac menu bar item shows "Connected: <phone model> (USB)".
+If the phone says "No FoldDisplay host found", the host is not running or the cable is out; the screen finds the host by itself once it is back.
+
+Start from the Mac instead: menu bar item "Open on phone", or run the host with `--launch` (opens the phone app and connects at once, also when the phone is plugged in later).
 
 ## Touch gestures (phone to Mac mouse)
 - tap = click, quick second tap = double click, hold 0.5 s = right click
@@ -46,7 +51,7 @@ The phone shows the Mac name under the stats and a menu (the three dots, top rig
 
 ## Connection behaviour
 - Cable out, host quit or phone app closed: the phone app closes by itself (no frozen picture) and the Mac removes the virtual display, so windows go back to your real screens.
-- Plug the cable in again and the host sets up `adb reverse` and opens the app. A phone that stays plugged in is not relaunched when you close the app; use the menu bar item "Reconnect phone".
+- Plug the cable in again and the host sets up `adb reverse` again (with `--launch` it also opens the app). A phone that stays plugged in is not relaunched when you close the app; use the menu bar item "Open on phone".
 
 ## Clipboard
 Text copied on the Mac shows up on the phone's clipboard and the other way round (up to 64 KB, no echo loop). The phone side only sees copies while the app is in front. Turn it off with `--no-clipboard`.

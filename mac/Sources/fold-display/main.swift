@@ -1,7 +1,7 @@
 // fold-display: use a Galaxy Z Fold as a wired second display for this Mac.
 // The virtual display is created when the phone connects, at the phone's own screen size.
 // usage: fold-display [--fps 60] [--mbps 25] [--port 27183] [--width W --height H] [--serial ID]
-//                     [--no-adb] [--no-menu] [--no-clipboard] [--install-login|--uninstall-login] [--no-hud] [--no-touch] [--wiggle] [--seconds N]
+//                     [--no-adb] [--launch] [--no-menu] [--no-clipboard] [--install-login|--uninstall-login] [--no-hud] [--no-touch] [--wiggle] [--seconds N]
 import Foundation
 import CoreMedia
 import CoreVideo
@@ -87,14 +87,31 @@ actor Controller {
 let controller = Controller()
 
 var phoneName = ""
+var phoneSize = (0, 0)
+var streaming = false   // true after the phone pressed Connect (or the app was opened with autostart)
 server.onClient = { up, hello in
-    guard up, let h = hello else { log("phone disconnected: removing the virtual display"); Task { await controller.drop() }; return }
+    guard up, let h = hello else {
+        log("phone disconnected: removing the virtual display"); streaming = false
+        Task { await controller.drop() }; return
+    }
     clip?.resetBaseline()
-    if let t = ProcessInfo.processInfo.environment["FD_CLIPTEST"] { DispatchQueue.global().asyncAfter(deadline: .now() + 2) { server.sendClip(t) } }   // test aid: Mac -> phone without touching the Mac pasteboard
     phoneName = h.name.isEmpty ? "Phone" : h.name
+    phoneSize = fixedSize ?? (h.w & ~1, h.h & ~1)
     log("phone connected: \(phoneName), screen \(h.w)x\(h.h) @\(h.hz) Hz")
-    let (w, hh) = fixedSize ?? (h.w & ~1, h.h & ~1)
-    Task { await controller.want(w, hh) }
+    if streaming { Task { await controller.want(phoneSize.0, phoneSize.1) } }   // rotation or fold while streaming
+    else { server.sendReady() }
+}
+server.onStart = {
+    guard phoneSize.0 > 0 else { return }
+    if let t = ProcessInfo.processInfo.environment["FD_CLIPTEST"] { DispatchQueue.global().asyncAfter(deadline: .now() + 2) { server.sendClip(t) } }
+    if streaming { return }
+    streaming = true
+    log("phone pressed Connect")
+    Task { await controller.want(phoneSize.0, phoneSize.1) }
+}
+server.onStop = {
+    log("phone pressed Disconnect"); streaming = false
+    Task { await controller.drop(); server.sendReady() }
 }
 server.onKeyRequest = { currentPipeline()?.forceKey() }
 server.onAck = { us in let ms = Double(hostUs() - us) / 1000; stats.ack(ms: ms); if ProcessInfo.processInfo.environment["FD_TRACE"] != nil { log(String(format: "ack %@ %.1f ms", dupUs.contains(us) ? "push" : "real", ms)) } }
@@ -113,7 +130,7 @@ clipTimer.setEventHandler { if server.hasClient { clip?.poll() } }
 clipTimer.resume()
 server.start()
 
-let adb = Adb(serial: opts["--serial"], port: port, hud: !flags.contains("--no-hud"))
+let adb = Adb(serial: opts["--serial"], port: port, hud: !flags.contains("--no-hud"), launchOnPlug: flags.contains("--launch"))
 if !flags.contains("--no-adb") {
     Thread.detachNewThread {
         while true {
@@ -170,4 +187,4 @@ if let s = runSeconds { DispatchQueue.main.asyncAfter(deadline: .now() + s) { sh
 
 log("listening on 127.0.0.1:\(port); the display appears when the phone connects (adb reverse + app launch are automatic)")
 if flags.contains("--no-menu") { RunLoop.main.run() }
-MenuBar.run(reconnect: { adb.launch() }, pins: { NSWorkspace.shared.open(URL(fileURLWithPath: PinRules.file)) }) { (server.hasClient, phoneName, currentPipeline().map { "\($0.width)x\($0.height)" } ?? "no display") }
+MenuBar.run(reconnect: { adb.launch() }, pins: { NSWorkspace.shared.open(URL(fileURLWithPath: PinRules.file)) }) { (server.hasClient, phoneName, streaming ? (currentPipeline().map { "\($0.width)x\($0.height)" } ?? "starting") : "press Connect on the phone") }

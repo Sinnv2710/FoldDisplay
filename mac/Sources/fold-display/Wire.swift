@@ -11,6 +11,9 @@ enum Msg {
     static let keyReq: UInt8 = 6  // phone -> mac
     static let ping: UInt8 = 7    // both ways: i64 hostUs, echoed back unchanged
     static let clip: UInt8 = 8    // both ways: UTF-8 text (clipboard), max 64 KB
+    static let start: UInt8 = 9   // phone -> mac: the Connect button, create the display and stream
+    static let stop: UInt8 = 10   // phone -> mac: stop streaming, keep the link
+    static let ready: UInt8 = 11  // mac -> phone: host is idle and waiting; payload = Mac name
 }
 
 extension Data {
