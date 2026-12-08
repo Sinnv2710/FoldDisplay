@@ -148,12 +148,12 @@ class Client(
             val len = inp.readInt()
             when (type) {
                 Wire.CONFIG -> {
-                    inp.readUnsignedByte()
+                    val codecId = inp.readUnsignedByte()
                     val w = inp.readUnsignedShort(); val h = inp.readUnsignedShort(); val fps = inp.readUnsignedByte()
                     if (len > 6) { val nb = ByteArray(len - 6); inp.readFully(nb); macName = String(nb, Charsets.UTF_8) }
-                    startDecoder(w, h, fps)
-                    status = "streaming ${w}x$h@$fps"
-                    streamInfo = "$w × $h · $fps fps"
+                    startDecoder(w, h, fps, codecId == 2)
+                    status = "streaming ${w}x$h@$fps" + if (codecId == 2) " HEVC" else ""
+                    streamInfo = "$w × $h · $fps fps" + if (codecId == 2) " · HEVC" else ""
                     changePhase(2)
                 }
                 Wire.VIDEO -> {
@@ -186,9 +186,10 @@ class Client(
         }
     }
 
-    private fun startDecoder(w: Int, h: Int, fps: Int) {
+    private fun startDecoder(w: Int, h: Int, fps: Int, hevc: Boolean) {
         stopDecoder()
-        val fmt = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h)
+        val mime = if (hevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
+        val fmt = MediaFormat.createVideoFormat(mime, w, h)
         fmt.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
         fmt.setInteger(MediaFormat.KEY_PRIORITY, 0)          // realtime
         fmt.setInteger(MediaFormat.KEY_OPERATING_RATE, fps)
@@ -196,9 +197,10 @@ class Client(
         // 2 explicit c2 low_latency component, 3 explicit OMX low_latency component + key.
         if (variant == 1 || variant == 3) fmt.setInteger("vendor.qti-ext-dec-low-latency.enable", 1)
         if (variant == 4 || variant == 5) { fmt.setInteger("vendor.qti-ext-dec-low-latency.enable", 1); fmt.setInteger("vendor.qti-ext-dec-picture-order.enable", 1) }
-        val name = when (variant) { 2, 4 -> "c2.qti.avc.decoder.low_latency"; 3, 5 -> "OMX.qcom.video.decoder.avc.low_latency"; else -> null }
-        val c = try { if (name != null) MediaCodec.createByCodecName(name) else MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC) }
-                catch (_: Exception) { MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC) }
+        val kind = if (hevc) "hevc" else "avc"
+        val name = when (variant) { 2, 4 -> "c2.qti.$kind.decoder.low_latency"; 3, 5 -> "OMX.qcom.video.decoder.$kind.low_latency"; else -> null }
+        val c = try { if (name != null) MediaCodec.createByCodecName(name) else MediaCodec.createDecoderByType(mime) }
+                catch (_: Exception) { MediaCodec.createDecoderByType(mime) }
         decoderName = c.name
         c.configure(fmt, surface, null, 0)
         c.start()

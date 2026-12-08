@@ -31,9 +31,9 @@ final class Server {
     }
 
     /// New stream geometry: tell the phone and hold back delta frames until the next key frame.
-    func setConfig(width: Int, height: Int, fps: Int) {
+    func setConfig(width: Int, height: Int, fps: Int, hevc: Bool = false) {
         q.async {
-            var c = Data(); c.putU8(1); c.putU16(UInt16(width)); c.putU16(UInt16(height)); c.putU8(UInt8(fps))
+            var c = Data(); c.putU8(hevc ? 2 : 1); c.putU16(UInt16(width)); c.putU16(UInt16(height)); c.putU8(UInt8(fps))
             c.append(Data((Host.current().localizedName ?? ProcessInfo.processInfo.hostName).utf8))   // lets the phone show which Mac it is talking to
             self.config = message(Msg.config, c)
             self.waitKey = true

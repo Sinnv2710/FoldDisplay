@@ -22,7 +22,7 @@ if let out = opts["--render-popover"] { exit(MainActor.assumeIsolated { renderPo
 if flags.contains("--selftest-touch") { exit(selfTestTouch()) }
 let fpsFlag = Int(opts["--fps"] ?? "")   // --fps wins over the menu for this run
 let displayPrefs = DisplayPrefs(defaultHz: fpsFlag ?? 60)
-let bitrate = (Int(opts["--mbps"] ?? "") ?? 25) * 1_000_000
+let mbpsFlag = Int(opts["--mbps"] ?? "")
 let port = UInt16(opts["--port"] ?? "") ?? 27183
 let fixedSize: (Int, Int)? = { if let w = Int(opts["--width"] ?? ""), let h = Int(opts["--height"] ?? "") { return (w, h) }; return nil }()
 let runSeconds = Double(opts["--seconds"] ?? "")
@@ -42,8 +42,8 @@ func currentPipeline() -> Pipeline? { liveLock.lock(); defer { liveLock.unlock()
 /// Serialises pipeline rebuilds; the newest requested size wins.
 actor Controller {
     private var busy = false
-    private var wanted: (Int, Int, Int)?
-    private var current: (Int, Int, Int)?
+    private var wanted: (Int, Int, Int, Int)?
+    private var current: (Int, Int, Int, Int)?
     private var dropAfter = false
 
     /// Phone gone: remove the virtual display so macOS moves its windows back to the real screens.
@@ -59,14 +59,14 @@ actor Controller {
         if let old = old { await old.stop(); log("virtual display removed") }
     }
 
-    func want(_ w: Int, _ h: Int, _ f: Int) async {
-        wanted = (w, h, f); dropAfter = false
+    func want(_ w: Int, _ h: Int, _ f: Int, _ enc: Int) async {
+        wanted = (w, h, f, enc); dropAfter = false
         if busy { return }
         busy = true
-        while let (ww, hh, ff) = wanted {
+        while let (ww, hh, ff, ee) = wanted {
             wanted = nil
-            if let c = current, c == (ww, hh, ff) { currentPipeline()?.forceKey(); continue }
-            current = await rebuild(ww, hh, ff) ? (ww, hh, ff) : nil
+            if let c = current, c == (ww, hh, ff, ee) { currentPipeline()?.forceKey(); continue }
+            current = await rebuild(ww, hh, ff) ? (ww, hh, ff, ee) : nil
             if current == nil { streaming = false; server.sendError("The Mac could not start the display. Check Screen Recording in the FoldDisplay menu bar icon."); server.sendReady() }
         }
         busy = false
@@ -76,14 +76,15 @@ actor Controller {
     private func rebuild(_ w: Int, _ h: Int, _ fps: Int) async -> Bool {
         liveLock.lock(); let old = live; live = nil; liveLock.unlock()
         if let old = old { await old.stop(); try? await Task.sleep(nanoseconds: 600_000_000) }   // let macOS drop the old display
-        guard let p = Pipeline(width: w, height: h, fps: fps, bitrate: bitrate,
+        let hevc = displayPrefs.hevc, bitrate = (mbpsFlag ?? displayPrefs.mbps) * 1_000_000
+        guard let p = Pipeline(width: w, height: h, fps: fps, bitrate: bitrate, hevc: hevc,
                                onCapture: { stats.capture() },
                                onEncoded: { data, key, us, ms in stats.encode(bytes: data.count, ms: ms); dumpFile?.write(data); server.sendVideo(data, key: key, captureUs: us) })
         else { log("could not create the pipeline at \(w)x\(h)"); return false }
         do { try await p.start() } catch { log("capture failed: \(error)"); await p.stop(); return false }
         liveLock.lock(); live = p; liveLock.unlock()
-        server.setConfig(width: w, height: h, fps: fps)
-        log("streaming \(w)x\(h)@\(fps): virtual display \(p.vd.id) bounds \(p.vd.bounds)")
+        server.setConfig(width: w, height: h, fps: fps, hevc: hevc)
+        log("streaming \(w)x\(h)@\(fps) \(hevc ? "HEVC" : "H.264") \(bitrate / 1_000_000) Mbps: virtual display \(p.vd.id) bounds \(p.vd.bounds)")
         return true
     }
 }
@@ -97,7 +98,7 @@ func displayTarget() -> (w: Int, h: Int, fps: Int) {
     let (w, h) = displayPrefs.size(native: phoneSize, fixed: fixedSize != nil)
     return (w, h, displayPrefs.hz)
 }
-func applyDisplay() { let t = displayTarget(); Task { await controller.want(t.w, t.h, t.fps) } }
+func applyDisplay() { let t = displayTarget(); Task { await controller.want(t.w, t.h, t.fps, displayPrefs.encKey) } }
 var streaming = false   // true after the phone pressed Connect (or the app was opened with autostart)
 server.onClient = { up, hello in
     guard up, let h = hello else {

@@ -11,12 +11,15 @@ final class Encoder {
     private let startCode = Data([0, 0, 0, 1])
     private var spsLogged = false
 
-    init?(width: Int, height: Int, fps: Int, bitrate: Int) {
+    private let hevc: Bool
+
+    init?(width: Int, height: Int, fps: Int, bitrate: Int, hevc: Bool = false) {
+        self.hevc = hevc
         var s: VTCompressionSession?
         // Low-latency rate control caps the Apple Silicon encoder near 450 megapixels per second (Sunshine issue 5814); FD_LLRC=0 turns it off for comparison.
         let spec = (ProcessInfo.processInfo.environment["FD_LLRC"] == "0" ? [:] : [kVTVideoEncoderSpecification_EnableLowLatencyRateControl: true]) as CFDictionary
         guard VTCompressionSessionCreate(allocator: nil, width: Int32(width), height: Int32(height),
-                                         codecType: kCMVideoCodecType_H264, encoderSpecification: spec,
+                                         codecType: hevc ? kCMVideoCodecType_HEVC : kCMVideoCodecType_H264, encoderSpecification: spec,
                                          imageBufferAttributes: nil, compressedDataAllocator: nil,
                                          outputCallback: nil, refcon: nil, compressionSessionOut: &s) == noErr,
               let session = s else { return nil }
@@ -32,7 +35,7 @@ final class Encoder {
                                             "cbaseline": kVTProfileLevel_H264_ConstrainedBaseline_AutoLevel,
                                             "chigh": kVTProfileLevel_H264_ConstrainedHigh_AutoLevel]
         let pname = ProcessInfo.processInfo.environment["FD_PROFILE"] ?? "high"
-        set(kVTCompressionPropertyKey_ProfileLevel, profiles[pname] ?? kVTProfileLevel_H264_High_AutoLevel)
+        set(kVTCompressionPropertyKey_ProfileLevel, hevc ? kVTProfileLevel_HEVC_Main_AutoLevel : (profiles[pname] ?? kVTProfileLevel_H264_High_AutoLevel))
         set(kVTCompressionPropertyKey_ExpectedFrameRate, fps as CFNumber)
         set(kVTCompressionPropertyKey_AverageBitRate, bitrate as CFNumber)
         set(kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, 4 as CFNumber)
@@ -63,15 +66,14 @@ final class Encoder {
         var d = Data()
         if key, let fd = CMSampleBufferGetFormatDescription(sb) {
             var count = 0
-            CMVideoFormatDescriptionGetH264ParameterSetAtIndex(fd, parameterSetIndex: 0, parameterSetPointerOut: nil,
-                parameterSetSizeOut: nil, parameterSetCountOut: &count, nalUnitHeaderLengthOut: nil)
+            let getSet = hevc ? CMVideoFormatDescriptionGetHEVCParameterSetAtIndex : CMVideoFormatDescriptionGetH264ParameterSetAtIndex
+            _ = getSet(fd, 0, nil, nil, &count, nil)
             for i in 0..<count {
                 var p: UnsafePointer<UInt8>?; var n = 0
-                CMVideoFormatDescriptionGetH264ParameterSetAtIndex(fd, parameterSetIndex: i, parameterSetPointerOut: &p,
-                    parameterSetSizeOut: &n, parameterSetCountOut: nil, nalUnitHeaderLengthOut: nil)
+                _ = getSet(fd, i, &p, &n, nil, nil)
                 guard let p = p else { continue }
                 var nal = [UInt8](UnsafeBufferPointer(start: p, count: n))
-                if nal.first.map({ $0 & 0x1f == 7 }) == true, let r = Sps.lowLatency(nal) {
+                if !hevc, nal.first.map({ $0 & 0x1f == 7 }) == true, let r = Sps.lowLatency(nal) {
                     if !spsLogged { spsLogged = true; log("encoder: " + r.note) }
                     nal = r.nal
                 }

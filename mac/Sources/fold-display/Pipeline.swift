@@ -5,7 +5,7 @@ import CoreVideo
 var dupUs = Set<Int64>(); var traceUs = [Int64: Double]()
 /// One streaming session at a fixed size: virtual display -> capture -> encoder. Rebuilt when the phone size changes.
 final class Pipeline {
-    let width: Int, height: Int, fps: Int
+    let width: Int, height: Int, fps: Int, hevc: Bool
     let vd: VirtualDisplay
     let encoder: Encoder
     let capture: Capture
@@ -17,11 +17,11 @@ final class Pipeline {
     private var lastFrameAt = 0.0, ema = 0.016   // recent gap between captured frames, so the idle push waits out a busy stream
     private var gen = 0   // bumps on every captured frame; the idle push only fires if nothing newer arrived
 
-    init?(width: Int, height: Int, fps: Int, bitrate: Int,
+    init?(width: Int, height: Int, fps: Int, bitrate: Int, hevc: Bool = false,
           onCapture: @escaping () -> Void, onEncoded: @escaping (Data, Bool, Int64, Double) -> Void) {
-        self.width = width; self.height = height; self.fps = fps
+        self.width = width; self.height = height; self.fps = fps; self.hevc = hevc
         guard let vd = VirtualDisplay(width: width, height: height, fps: fps),
-              let enc = Encoder(width: width, height: height, fps: fps, bitrate: bitrate) else { return nil }
+              let enc = Encoder(width: width, height: height, fps: fps, bitrate: bitrate, hevc: hevc) else { return nil }
         self.vd = vd; self.encoder = enc
         self.capture = Capture(displayID: vd.id, width: width, height: height, fps: fps)
         self.input = Input(displayID: vd.id)

@@ -19,6 +19,7 @@ final class AppModel: ObservableObject {
     @Published var axOK = Permissions.accessibility
     @Published var restartNeeded = Permissions.needsRestart
     @Published var hz = 60
+    @Published var mbps = 25
     @Published var scale = 100
     @Published var hzChoices: [Int] = [30, 60]
     @Published var sizes: [(Int, String)] = []
@@ -33,13 +34,14 @@ final class AppModel: ObservableObject {
     func refresh() {
         let s = state(); connected = s.connected; phone = s.phone; streaming = s.streaming; size = s.size
         let m = snapshot(); fps = m.fps; e2e = m.e2e; history = m.history
-        let d = displayInfo(); hz = d.hz; scale = d.scale; hzChoices = d.hzChoices; sizes = d.sizes
+        let d = displayInfo(); mbps = displayPrefs.mbps; hz = d.hz; scale = d.scale; hzChoices = d.hzChoices; sizes = d.sizes
         screenOK = Permissions.screen; axOK = Permissions.accessibility; restartNeeded = Permissions.needsRestart
         clipboard = Settings.shared.clipboard; touch = Settings.shared.touch; login = LoginItem.isInstalled; pins = PinRules.current()
     }
 
     func setHz(_ v: Int) { hz = v; chooseDisplay(v, nil) }
     func setScale(_ v: Int) { scale = v; chooseDisplay(nil, v) }
+    func setQuality(_ v: Int) { mbps = v; displayPrefs.mbps = v; chooseDisplay(nil, nil) }
     func setClipboard(_ on: Bool) { Settings.shared.clipboard = on; clipboard = on }
     func setTouch(_ on: Bool) { Settings.shared.touch = on; touch = on }
     func setLogin(_ on: Bool) { _ = on ? LoginItem.install(activate: false) : LoginItem.uninstall(activate: false); login = LoginItem.isInstalled }
@@ -184,6 +186,8 @@ struct PopoverView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Refresh rate").font(.system(size: 11)).foregroundStyle(Color.muted)
                 HStack(spacing: 6) { ForEach(m.hzChoices, id: \.self) { v in Pick(text: "\(v) Hz", on: m.hz == v) { m.setHz(v) } }; Spacer() }
+                Text("Quality (video bitrate)").font(.system(size: 11)).foregroundStyle(Color.muted).padding(.top, 2)
+                HStack(spacing: 6) { ForEach(DisplayPrefs.qualities, id: \.self) { v in Pick(text: v == 25 ? "Standard" : (v == 50 ? "High" : "Max"), on: m.mbps == v) { m.setQuality(v) } }; Spacer() }
                 Text("Resolution").font(.system(size: 11)).foregroundStyle(Color.muted).padding(.top, 2)
                 if m.sizes.isEmpty { Text("Connect the phone to see the sizes.").font(.system(size: 11)).foregroundStyle(Color.muted) }
                 else {

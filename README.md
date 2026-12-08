@@ -116,3 +116,9 @@ Draws a pattern on the FoldDisplay screen only (no cursor warps, no touch inject
 Open the menu bar popover while the phone is connected. **Refresh rate** offers 30, 60, 90 and 120 Hz (up to what the phone reports). **Resolution** lists the phone's size at 100, 85, 75, 66 and 50 percent, so the picture keeps the phone's shape. A change rebuilds the display in about a second and the choice is remembered in `~/.config/folddisplay/display.json`. `--fps N` still overrides the rate for one run.
 
 Measured on the Fold 7 with a busy screen: 120 Hz at 2184x1968 reaches about 100 fps with 14 to 24 ms encode time. At 75 percent it holds about 100 fps with 7 ms encode time, so pick 75 percent if 120 Hz feels uneven at full size.
+
+## Codec and quality (measured on the Fold 7)
+
+- **Quality** in the popover sets the video bitrate (Standard 25, High 50, Max 100 Mbps). On a wired link it does not change latency; it only helps fast-changing detail.
+- **HEVC** is built in (`FD_CODEC=hevc`, phone decodes it too) but is slower here: encode p50 40 to 50 ms and e2e about 55 ms at 120 Hz, against 13 ms and 22 ms for H.264. H.264 stays the default.
+- `FD_LLRC=0` turns off VideoToolbox low-latency rate control. With it off, fps rose from ~93 to ~100 at 120 Hz with the same latency, so it stays on for steadier bitrate.
