@@ -13,7 +13,8 @@ final class Encoder {
 
     init?(width: Int, height: Int, fps: Int, bitrate: Int) {
         var s: VTCompressionSession?
-        let spec = [kVTVideoEncoderSpecification_EnableLowLatencyRateControl: true] as CFDictionary
+        // Low-latency rate control caps the Apple Silicon encoder near 450 megapixels per second (Sunshine issue 5814); FD_LLRC=0 turns it off for comparison.
+        let spec = (ProcessInfo.processInfo.environment["FD_LLRC"] == "0" ? [:] : [kVTVideoEncoderSpecification_EnableLowLatencyRateControl: true]) as CFDictionary
         guard VTCompressionSessionCreate(allocator: nil, width: Int32(width), height: Int32(height),
                                          codecType: kCMVideoCodecType_H264, encoderSpecification: spec,
                                          imageBufferAttributes: nil, compressedDataAllocator: nil,
