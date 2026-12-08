@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>FoldDisplay · UX/UI design</title>
+<style>
+:root{--ink:#0B0F14;--s1:#121922;--s2:#1A2330;--line:#243040;--tx:#E8EEF4;--mu:#8A98A8;--ac:#5EEAD4;--ac2:#2DD4BF;--warn:#FBBF24;--bad:#F87171}
+*{box-sizing:border-box}body{margin:0;background:#06090D;color:var(--tx);font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;padding:40px 28px 80px}
+h1{font-size:28px;margin:0 0 6px}h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--mu);margin:46px 0 14px}
+p.l{color:var(--mu);max-width:760px;margin:0 0 6px}
+.row{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start}
+.cap{color:var(--mu);font-size:13px;margin-top:10px;max-width:330px}.cap b{color:var(--tx)}
+/* Fold inner screen is almost square: 2184x1968 */
+.fold{width:340px;height:306px;border-radius:22px;background:var(--ink);border:1px solid var(--line);position:relative;overflow:hidden;box-shadow:0 18px 50px #0008}
+.col{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:18px;text-align:center}
+.kick{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--ac)}
+.t{font-size:19px;font-weight:650;letter-spacing:-.01em}.s{font-size:11.5px;color:var(--mu);max-width:240px}
+.btn{margin-top:6px;background:var(--ac);color:#04201C;border:0;border-radius:999px;padding:10px 26px;font-weight:650;font-size:13px;box-shadow:0 0 0 6px #5EEAD41A}
+.btn.ghost{background:transparent;color:var(--mu);box-shadow:none;padding:4px 10px;margin-top:0;font-weight:500}
+.chips{display:flex;gap:6px;justify-content:center}.chip{font-size:10px;border:1px solid var(--line);color:var(--mu);border-radius:999px;padding:2px 8px;background:var(--s1)}
+.chip.ok{color:var(--ac);border-color:#2DD4BF55}.dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ac);margin-right:5px}
+/* link illustration */
+.link{display:flex;align-items:center;gap:0}
+.mac{width:74px;height:48px;border:2px solid var(--mu);border-radius:6px 6px 2px 2px;position:relative;background:var(--s1)}
+.mac:after{content:"";position:absolute;left:-10px;right:-10px;bottom:-8px;height:5px;border-radius:0 0 8px 8px;background:var(--mu)}
+.ph{width:46px;height:42px;border:2px solid var(--mu);border-radius:8px;background:var(--s1);position:relative}
+.ph:after{content:"";position:absolute;top:4px;bottom:4px;left:50%;width:1px;background:var(--line)}
+.wire{width:58px;height:2px;background:repeating-linear-gradient(90deg,var(--line) 0 5px,transparent 5px 9px)}
+.on .wire{background:repeating-linear-gradient(90deg,var(--ac) 0 5px,transparent 5px 9px);animation:go 1s linear infinite}
+.on .mac,.on .ph{border-color:var(--ac)}.on .mac:after{background:var(--ac)}
+@keyframes go{to{background-position:18px 0}}
+.radar{width:64px;height:64px;border-radius:50%;border:2px solid var(--line);position:relative;margin-bottom:6px}
+.radar:before,.radar:after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--ac);opacity:0;animation:rad 2.2s ease-out infinite}.radar:after{animation-delay:1.1s}
+@keyframes rad{0%{transform:scale(.6);opacity:.8}100%{transform:scale(1.7);opacity:0}}
+.steps{font-size:11.5px;color:var(--mu);text-align:left;display:grid;gap:5px;margin-top:4px}.steps i{font-style:normal;display:inline-block;width:16px;height:16px;border-radius:50%;border:1px solid var(--line);text-align:center;font-size:10px;line-height:15px;margin-right:7px;color:var(--ac)}
+.ring{width:30px;height:30px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--ac);animation:sp 1s linear infinite;margin:6px 0}
+@keyframes sp{to{transform:rotate(360deg)}}
+/* streaming */
+.desk{position:absolute;inset:0;background:linear-gradient(135deg,#1c3b5a,#2b1f4a 55%,#0f3a3a)}
+.win{position:absolute;left:26px;top:38px;width:190px;height:120px;border-radius:9px;background:#ffffff14;border:1px solid #ffffff26;backdrop-filter:blur(8px)}
+.win:before{content:"";position:absolute;left:8px;top:8px;width:6px;height:6px;border-radius:50%;background:#f87171;box-shadow:10px 0 #fbbf24,20px 0 #4ade80}
+.pill{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:54px;height:6px;border-radius:9px;background:#ffffff66}
+.sheet{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:292px;background:#0B0F14E6;border:1px solid var(--line);border-radius:16px;padding:12px;backdrop-filter:blur(14px);box-shadow:0 12px 40px #000a}
+.sheet .h{display:flex;justify-content:space-between;align-items:center}.sheet b{font-size:13px}.sheet small{color:var(--mu);font-size:10.5px;display:block}
+.stats{display:flex;gap:8px;margin:10px 0}.stat{flex:1;background:var(--s1);border:1px solid var(--line);border-radius:10px;padding:6px 8px}.stat em{font-style:normal;font-size:16px;font-weight:650;display:block}.stat span{font-size:9.5px;color:var(--mu);text-transform:uppercase;letter-spacing:.08em}
+.acts{display:flex;gap:8px}.acts div{flex:1;text-align:center;font-size:11.5px;border-radius:9px;padding:7px;background:var(--s2);border:1px solid var(--line)}.acts .d{color:var(--bad)}
+.coach{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:296px;background:#0B0F14EE;border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.coach .g{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:11px;color:var(--mu);margin:8px 0}.coach .g span b{color:var(--tx);font-weight:600}
+/* mac popover */
+.pop{width:300px;border-radius:14px;background:#1b1f26ee;border:1px solid #ffffff1c;box-shadow:0 18px 50px #000a;padding:12px;color:var(--tx)}
+.pop .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.pop .top b{font-size:14px}
+.card{background:#ffffff0d;border-radius:10px;padding:10px;margin-bottom:8px}.card .a{display:flex;justify-content:space-between;font-size:12.5px}.card .b{font-size:11px;color:var(--mu);margin-top:2px}
+.spark{height:26px;margin-top:6px;background:linear-gradient(180deg,transparent,#5EEAD414);border-bottom:1px solid #5EEAD455;position:relative;overflow:hidden}
+.spark svg{position:absolute;inset:0;width:100%;height:100%}
+.tg{display:flex;justify-content:space-between;font-size:12.5px;padding:6px 2px;border-top:1px solid #ffffff12}.sw{width:30px;height:17px;border-radius:9px;background:var(--ac2);position:relative}.sw:after{content:"";position:absolute;right:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#fff}.sw.off{background:#ffffff33}.sw.off:after{right:auto;left:2px}
+.pn{font-size:11px;color:var(--mu);padding:6px 2px;border-top:1px solid #ffffff12}.pn span{display:inline-block;background:#ffffff14;border-radius:6px;padding:1px 7px;margin:2px 3px 0 0;color:var(--tx)}
+.notes{max-width:780px;color:var(--mu)}.notes li{margin:5px 0}.notes b{color:var(--tx)}
+.sw2{display:flex;gap:10px;margin:8px 0 0}.sw2 div{width:92px;height:54px;border-radius:10px;border:1px solid var(--line);font-size:10px;padding:6px;color:var(--mu)}
+</style>
+<h1>FoldDisplay · new UX/UI</h1>
+<p class="l">Idea: the phone is a window next to your Mac. The phone shows what it can see (your Mac), one clear action, and gets out of the way once you stream. Dark, calm, one accent colour. Layouts are drawn for the Fold's near-square inner screen (2184 × 1968).</p>
+
+<h2>Phone · the five states</h2>
+<div class="row">
+ <div><div class="fold"><div class="col">
+   <div class="radar"></div><div class="kick">Looking</div><div class="t">Looking for your Mac</div>
+   <div class="steps"><div><i>1</i>Plug the cable into the Mac</div><div><i>2</i>Start FoldDisplay in the Mac menu bar</div></div>
+   <div class="s">This screen finds it by itself.</div><button class="btn ghost">Close</button></div></div>
+   <div class="cap"><b>1 · Looking.</b> Radar pulse and two steps, so "waiting" always says what to do. Replaces the grey "No host found" text.</div></div>
+
+ <div><div class="fold"><div class="col on">
+   <div class="link"><div class="mac"></div><div class="wire"></div><div class="ph"></div></div>
+   <div class="chips"><span class="chip ok"><span class="dot"></span>USB-C</span><span class="chip ok">Ready</span></div>
+   <div class="t">Found Vincent's MacBook Pro</div><div class="s">Use this screen as a second display.</div>
+   <button class="btn">Connect display</button><button class="btn ghost">Close</button></div></div>
+   <div class="cap"><b>2 · Found.</b> Mac and Fold drawn linked by an animated cable. One big pill button. The Mac name is the title.</div></div>
+
+ <div><div class="fold"><div class="col on">
+   <div class="link"><div class="mac"></div><div class="wire"></div><div class="ph"></div></div>
+   <div class="ring"></div><div class="t">Starting the display…</div><div class="s">Your Mac is creating a screen at 2184 × 1968.</div></div></div>
+   <div class="cap"><b>3 · Connecting.</b> The button turns into a ring. Takes about a second; the Mac window layout may blink once.</div></div>
+
+ <div><div class="fold"><div class="desk"><div class="win"></div></div><div class="pill"></div>
+   <div class="coach"><div class="kick">First time</div><b style="font-size:13px">Touch works like a trackpad</b>
+   <div class="g"><span><b>Tap</b> click</span><span><b>Hold</b> right-click</span><span><b>Two fingers</b> scroll</span><span><b>Pinch</b> zoom</span></div>
+   <div class="acts"><div>Got it</div></div></div></div>
+   <div class="cap"><b>4 · Streaming.</b> Full screen, no HUD. Only a thin grab-handle at the top. A one-time card teaches the gestures.</div></div>
+
+ <div><div class="fold"><div class="desk"><div class="win"></div></div>
+   <div class="sheet"><div class="h"><div><b>Vincent's MacBook Pro</b><small>USB-C · 2184 × 1968 · 60 fps</small></div><span class="chip ok"><span class="dot"></span>Live</span></div>
+   <div class="stats"><div class="stat"><em>21 ms</em><span>Latency</span></div><div class="stat"><em>58</em><span>FPS</span></div><div class="stat"><em>0</em><span>Dropped</span></div></div>
+   <div class="acts"><div>Hide stats</div><div class="d">Disconnect</div></div></div></div>
+   <div class="cap"><b>5 · Control sheet.</b> Tap or drag the handle. Latency, fps and drops as three tiles instead of a text dump. Disconnect is red and returns to screen 2.</div></div>
+</div>
+
+<h2>Mac · menu bar popover (replaces the plain menu)</h2>
+<div class="row">
+ <div class="pop"><div class="top"><b>FoldDisplay</b><span class="chip ok"><span class="dot"></span>Streaming</span></div>
+  <div class="card"><div class="a"><span>SM-F966U1</span><span style="color:var(--ac)">21 ms</span></div><div class="b">USB-C · 2184 × 1968 · 60 fps</div>
+   <div class="spark"><svg viewBox="0 0 100 26" preserveAspectRatio="none"><polyline fill="none" stroke="#5EEAD4" stroke-width="1.2" points="0,16 8,15 16,17 24,13 32,15 40,14 48,18 56,13 64,14 72,12 80,15 88,13 100,14"/></svg></div></div>
+  <div class="tg"><span>Clipboard sync</span><div class="sw"></div></div><div class="tg"><span>Touch input</span><div class="sw"></div></div><div class="tg"><span>Start at login</span><div class="sw"></div></div>
+  <div class="pn">Pinned to the Fold<br><span>Signal</span><span>Terminal</span><span style="color:var(--ac)">+ add</span></div>
+  <div class="tg"><span style="color:var(--mu)">Open on phone</span><span style="color:var(--mu)">Quit</span></div></div>
+ <div class="pop"><div class="top"><b>FoldDisplay</b><span class="chip">Idle</span></div>
+  <div class="card"><div class="a"><span>No phone yet</span></div><div class="b">Plug in the Fold, open FoldDisplay on it and press Connect.<br>Or press Open on phone.</div></div>
+  <div class="tg"><span>Start at login</span><div class="sw off"></div></div><div class="tg"><span style="color:var(--mu)">Open on phone</span><span style="color:var(--mu)">Quit</span></div></div>
+</div>
+<div class="cap" style="max-width:640px"><b>Popover instead of a text menu.</b> Live latency sparkline, the three switches that are flags today (clipboard, touch, start at login), and the pinned apps as chips you can add to without editing a file.</div>
+
+<h2>Design system</h2>
+<div class="sw2"><div style="background:#0B0F14">Ink<br>#0B0F14</div><div style="background:#121922">Surface<br>#121922</div><div style="background:#243040">Line<br>#243040</div><div style="background:#5EEAD4;color:#04201C">Accent<br>#5EEAD4</div><div style="background:#F87171;color:#2a0505">Danger<br>#F87171</div></div>
+<ul class="notes"><li><b>One accent.</b> Teal means "connected or the thing to press". Everything else is grey on ink.</li>
+<li><b>Motion has meaning.</b> Radar = searching, moving dashes = link alive, ring = working. No decorative animation.</li>
+<li><b>Out of the way.</b> While streaming nothing is on screen except a 6 px handle; stats are on demand.</li>
+<li><b>Fold aware.</b> Centred column with a 560 dp maximum width on the inner screen; the cover screen uses the same layout at full width.</li>
+<li><b>Words.</b> "Connect display", "Disconnect", never "stream", "host" or "client" on screen.</li></ul>
+
+<h2>Build order</h2>
+<ol class="notes"><li><b>Phone screens 1–3 and the handle + control sheet (4–5)</b>: this is what you see most. Built first.</li><li>Gesture card (first run only).</li><li>Mac popover with live latency and switches (needs a small settings file for the three switches).</li></ol>
+</html>

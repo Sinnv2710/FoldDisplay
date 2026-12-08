@@ -45,6 +45,10 @@ class Client(
     /** Called once when the Mac connection is gone for good (cable out, host quit): the activity closes instead of showing a frozen picture. */
     /** Name of the Mac that is streaming to this phone (empty until connected). */
     @Volatile var macName = ""
+    @Volatile var streamInfo = ""
+    @Volatile var statFps = 0.0
+    @Volatile var statDecodeMs = 0.0
+    @Volatile var statDropped = 0
     /** 0 = no host yet, 1 = host found and idle (show the Connect button), 2 = streaming. */
     @Volatile var phase = 0
     @Volatile var onPhase: (Int) -> Unit = {}
@@ -147,6 +151,7 @@ class Client(
                     if (len > 6) { val nb = ByteArray(len - 6); inp.readFully(nb); macName = String(nb, Charsets.UTF_8) }
                     startDecoder(w, h, fps)
                     status = "streaming ${w}x$h@$fps"
+                    streamInfo = "$w × $h · $fps fps"
                     changePhase(2)
                 }
                 Wire.VIDEO -> {
@@ -253,6 +258,7 @@ class Client(
         val msg: String
         synchronized(lock) {
             val dec = if (decoded > 0) decodeNsSum / decoded / 1e6 else 0.0
+            statFps = frames / dt; statDecodeMs = dec; statDropped = dropped
             msg = String.format("%s [%s v%d p%d]\n%.0f fps  %.1f Mbps  decode %.1f ms  dropped %d", status, decoderName, variant, panelHz, frames / dt, bytes * 8 / dt / 1e6, dec, dropped)
             frames = 0; bytes = 0; decodeNsSum = 0; decoded = 0
         }

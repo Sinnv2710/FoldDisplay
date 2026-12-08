@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.graphics.Color
 import android.os.Bundle
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -12,25 +13,22 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
-import android.view.Gravity
-import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.PopupMenu
-import android.widget.TextView
 
 class MainActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var surfaceView: SurfaceView
-    private lateinit var hud: TextView
+    private lateinit var startPanel: StartPanel
+    private lateinit var handle: View
+    private lateinit var sheet: ControlSheet
+    private var coach: CoachCard? = null
     private var client: Client? = null
-    private var showHud = true
-    private var lastClip: String? = null
-    private lateinit var startPanel: LinearLayout
-    private lateinit var panelTitle: TextView
-    private lateinit var panelText: TextView
-    private lateinit var connectBtn: Button
+    private var showHandle = true
     private var autoStart = false
+    private var connecting = false
+    private var lastClip: String? = null
     private val clipboard by lazy { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
+    private val hideSheet = Runnable { sheet.visibility = View.GONE }
+
     // Phone copy -> Mac. Only fires while the app is in front (Android blocks background clipboard reads).
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         val t = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
@@ -44,60 +42,79 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
         window.setDecorFitsSystemWindows(false)
-        val panel = intent?.getIntExtra("panel", 0) ?: 0
-        if (panel > 0) window.attributes = window.attributes.apply { preferredRefreshRate = panel.toFloat() }
-        showHud = intent?.getBooleanExtra("hud", true) ?: true
+        val panelHz = intent?.getIntExtra("panel", 0) ?: 0
+        if (panelHz > 0) window.attributes = window.attributes.apply { preferredRefreshRate = panelHz.toFloat() }
+        showHandle = intent?.getBooleanExtra("hud", true) ?: true
         autoStart = intent?.getBooleanExtra("autostart", false) ?: false
 
         surfaceView = SurfaceView(this)
         surfaceView.holder.addCallback(this)
         surfaceView.setOnTouchListener { v, e -> onTouch(v, e); true }
-        hud = TextView(this).apply {
-            setTextColor(Color.WHITE); setBackgroundColor(0x99000000.toInt())
-            textSize = 11f; setPadding(12, 6, 12, 6)
-            text = "FoldDisplay: waiting for Mac"
-            visibility = if (showHud) View.VISIBLE else View.GONE
-        }
+
         val root = FrameLayout(this)
+        root.setBackgroundColor(Color.BLACK)
         root.addView(surfaceView, FrameLayout.LayoutParams(-1, -1))
-        root.addView(hud, FrameLayout.LayoutParams(-2, -2))
-        // Start screen: what was found and the button that makes the Mac start streaming.
-        panelTitle = TextView(this).apply { text = "FoldDisplay"; textSize = 26f; setTextColor(Color.WHITE); gravity = Gravity.CENTER }
-        panelText = TextView(this).apply { textSize = 15f; setTextColor(0xFFBBBBBB.toInt()); gravity = Gravity.CENTER; setPadding(60, 24, 60, 36) }
-        connectBtn = Button(this).apply { text = "Connect display"; setOnClickListener { client?.requestStream(); isEnabled = false; text = "Connecting…" } }
-        val closeBtn = Button(this).apply { text = "Close"; setOnClickListener { finishAndRemoveTask() } }
-        startPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(Color.BLACK)
-            addView(panelTitle); addView(panelText); addView(connectBtn); addView(closeBtn)
-        }
+
+        startPanel = StartPanel(this, onConnect = {
+            connecting = true; startPanel.render(1, client?.macName.orEmpty(), true); client?.requestStream()
+        }, onClose = { finishAndRemoveTask() })
         root.addView(startPanel, FrameLayout.LayoutParams(-1, -1))
-        showPhase(0)
-        val menu = TextView(this).apply {
-            text = "⋮"; textSize = 22f; setTextColor(Color.WHITE); setBackgroundColor(0x66000000.toInt()); setPadding(28, 8, 28, 8)
-            setOnClickListener { v ->
-                PopupMenu(this@MainActivity, v).apply {
-                    val mac = client?.macName.orEmpty()
-                    this.menu.add(0, 1, 0, if (mac.isEmpty()) "No Mac connected" else "Connected: $mac (USB)").isEnabled = false
-                    if (client?.phase == 2) this.menu.add(0, 3, 1, "Disconnect display")
-                    this.menu.add(0, 2, 2, "Close FoldDisplay")
-                    setOnMenuItemClickListener { if (it.itemId == 2) finishAndRemoveTask(); if (it.itemId == 3) client?.requestStop(); true }
-                }.show()
-            }
+
+        // Thin grab handle at the top while streaming; tap it for the control sheet.
+        handle = View(this).apply {
+            background = Ui.rounded(this@MainActivity, 0x88FFFFFF.toInt(), 3f)
+            visibility = View.GONE
         }
-        root.addView(menu, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+        val handleHit = FrameLayout(this).apply {
+            addView(handle, FrameLayout.LayoutParams(Ui.dpi(this@MainActivity, 56f), Ui.dpi(this@MainActivity, 5f), Gravity.CENTER))
+            setOnClickListener { toggleSheet() }
+        }
+        root.addView(handleHit, FrameLayout.LayoutParams(Ui.dpi(this, 160f), Ui.dpi(this, 30f), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        handleHit.tag = "handle"
+
+        sheet = ControlSheet(this, onDisconnect = {
+            sheet.visibility = View.GONE; connecting = false; client?.requestStop()
+        }, onClose = { finishAndRemoveTask() }).apply { visibility = View.GONE }
+        root.addView(sheet, FrameLayout.LayoutParams(Ui.dpi(this, 320f), -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = Ui.dpi(this@MainActivity, 36f) })
+
         setContentView(root)
+        startPanel.render(0, "", false)
         // test aid: `--es cliptest TEXT` copies TEXT on the phone after 3 s (exercises phone -> Mac without a keyboard)
         intent?.getStringExtra("cliptest")?.let { t -> root.postDelayed({ clipboard.setPrimaryClip(ClipData.newPlainText("test", t)) }, 3000) }
+        rootRef = root
+    }
+
+    private var rootRef: FrameLayout? = null
+
+    private fun toggleSheet() {
+        if (sheet.visibility == View.VISIBLE) { sheet.visibility = View.GONE; return }
+        refreshSheet()
+        sheet.visibility = View.VISIBLE
+        sheet.removeCallbacks(hideSheet); sheet.postDelayed(hideSheet, 8000)
+    }
+
+    private fun refreshSheet() {
+        val c = client ?: return
+        sheet.update(c.macName, c.streamInfo, c.statDecodeMs, c.statFps, c.statDropped)
     }
 
     private fun showPhase(p: Int) {
+        val c = client
+        if (p != 1) connecting = connecting && p == 1
         startPanel.visibility = if (p == 2) View.GONE else View.VISIBLE
-        hud.visibility = if (p == 2 && showHud) View.VISIBLE else View.GONE
-        val mac = client?.macName.orEmpty()
-        when (p) {
-            0 -> { panelText.text = "No FoldDisplay host found.\n\nOn the Mac, start FoldDisplay (menu bar item) and keep the cable plugged in. This screen finds it by itself."; connectBtn.visibility = View.GONE }
-            1 -> { panelText.text = "Found $mac (USB).\nPress the button to start the second display on it."; connectBtn.visibility = View.VISIBLE; connectBtn.isEnabled = true; connectBtn.text = "Connect display" }
-        }
+        handle.visibility = if (p == 2 && showHandle) View.VISIBLE else View.GONE
+        if (p != 2) { sheet.visibility = View.GONE; coach?.let { rootRef?.removeView(it); coach = null } }
+        if (p == 0) { connecting = false; startPanel.render(0, "", false) }
+        if (p == 1) { connecting = false; startPanel.render(1, c?.macName.orEmpty(), false) }
+        if (p == 2) maybeShowCoach()
+    }
+
+    private fun maybeShowCoach() {
+        val prefs = getSharedPreferences("fd", MODE_PRIVATE)
+        if (prefs.getBoolean("coach_done", false) || coach != null) return
+        val card = CoachCard(this) { prefs.edit().putBoolean("coach_done", true).apply(); rootRef?.removeView(coach); coach = null }
+        coach = card
+        rootRef?.addView(card, FrameLayout.LayoutParams(Ui.dpi(this, 340f), -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = Ui.dpi(this@MainActivity, 28f) })
     }
 
     override fun onStart() { super.onStart(); clipboard.addPrimaryClipChangedListener(clipListener) }
@@ -118,7 +135,14 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         val c = client
         if (c != null) { c.updateScreen(width, height); return }
         val hz = display?.refreshRate?.toInt() ?: 60
-        client = Client(holder.surface, width, height, hz, intent?.getIntExtra("dec", 5) ?: 5, intent?.getIntExtra("panel", 0) ?: 0, autoStart) { s -> runOnUiThread { hud.text = s; if (client?.macName?.isNotEmpty() == true) hud.text = s + "\n" + client?.macName } }.also { it.onPhase = { p -> runOnUiThread { showPhase(p) } }; it.onGone = { runOnUiThread { finishAndRemoveTask() } }; it.onClip = { t -> android.util.Log.i("FoldDisplay", "clip from Mac: ${t.length} chars"); runOnUiThread { lastClip = t; clipboard.setPrimaryClip(ClipData.newPlainText("Mac", t)) } } }.also { it.start() }
+        client = Client(holder.surface, width, height, hz, intent?.getIntExtra("dec", 5) ?: 5, intent?.getIntExtra("panel", 0) ?: 0, autoStart) { _ ->
+            runOnUiThread { if (sheet.visibility == View.VISIBLE) refreshSheet() }
+        }.also {
+            it.onPhase = { p -> runOnUiThread { showPhase(p) } }
+            it.onGone = { runOnUiThread { finishAndRemoveTask() } }
+            it.onClip = { t -> android.util.Log.i("FoldDisplay", "clip from Mac: ${t.length} chars"); runOnUiThread { lastClip = t; clipboard.setPrimaryClip(ClipData.newPlainText("Mac", t)) } }
+            it.start()
+        }
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
