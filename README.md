@@ -134,6 +134,6 @@ Measured on the Fold 7 with a busy screen: 120 Hz at 2184x1968 reaches about 100
 ## Releases
 
 - `VERSION` holds the one version for the Mac app and the phone app (the Android versionCode is major*10000 + minor*100 + patch, so minor and patch stay below 100).
-- **CI** (`.github/workflows/ci.yml`) runs on every push and pull request: builds the Mac host, runs `--selftest-touch`, builds the phone app and the full app bundle.
-- **Release**: GitHub, Actions, release, Run workflow. Choose `patch`, `minor`, `major` or type an exact version. It bumps `VERSION`, builds both apps, commits `Release vX.Y.Z` to main, tags it and publishes a GitHub release with `FoldDisplay-mac-vX.Y.Z.zip`, `FoldDisplay-phone-vX.Y.Z.apk` and `SHA256SUMS.txt`.
+- One workflow, `.github/workflows/ci.yml`. On every push and pull request it builds the Mac host, runs `--selftest-touch`, builds the phone app and the full app bundle.
+- **Release**: GitHub, Actions, ci, Run workflow, on main. Choose `patch`, `minor` or `major`, or type an exact version (empty only builds). After the same build passes it bumps `VERSION`, commits `Release vX.Y.Z` to main, tags it and publishes a GitHub release with `FoldDisplay-mac-vX.Y.Z.zip`, `FoldDisplay-phone-vX.Y.Z.apk` and `SHA256SUMS.txt`.
 - Not notarized: the Mac app opens after a right-click and Open. The phone APK is signed with the debug key.
