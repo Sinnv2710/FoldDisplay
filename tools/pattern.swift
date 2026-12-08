@@ -11,7 +11,7 @@ guard let screen = NSScreen.screens.first(where: { s in
     return CGDisplayVendorNumber(id) == 0xF01D
 }) else { print("no FoldDisplay screen"); exit(2) }
 
-final class V: NSView {
+final class PatternView: NSView {
     var t = 0.0
     override func draw(_ r: NSRect) {
         let cols: [NSColor] = [.systemRed, .systemGreen, .systemBlue, .systemYellow]
@@ -22,13 +22,17 @@ final class V: NSView {
     }
 }
 let win = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false, screen: screen)
-let v = V(frame: screen.frame); win.contentView = v
+let view = PatternView(frame: screen.frame); win.contentView = view
 win.level = .screenSaver; win.ignoresMouseEvents = true; win.isOpaque = true
 win.orderFrontRegardless()
 let t0 = Date()
-Timer.scheduledTimer(withTimeInterval: mode == "pulse" ? 3 : 1.0 / 120, repeats: true) { _ in
-    v.t = mode == "pulse" ? v.t + 1 : Date().timeIntervalSince(t0); v.needsDisplay = true
-    if Date().timeIntervalSince(t0) > seconds { exit(0) }
+
+let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { _ in
+    let e = Date().timeIntervalSince(t0)
+    let t = mode == "pulse" ? floor(e / 3) : e
+    if t != view.t { view.t = t; view.needsDisplay = true; view.displayIfNeeded() }
+    if e > seconds { exit(0) }
 }
+RunLoop.main.add(timer, forMode: .common)
 print("pattern \(mode) on \(screen.frame)")
 NSApplication.shared.run()
