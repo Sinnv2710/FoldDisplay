@@ -33,16 +33,35 @@ final class Adb {
         }
     }
 
-    /// Call every few seconds while there is no client.
-    func ensureConnected() {
+    private var seen = Set<String>()
+
+    /// Every few seconds: set the phone up when it appears (cable plugged in or host started).
+    /// A phone that stays plugged in is not relaunched, so closing the app on the phone really closes it
+    /// (use the menu bar "Reconnect phone" to open it again).
+    func poll() {
         let all = devices()
-        guard let s = serial.flatMap({ all.contains($0) ? $0 : nil }) ?? (serial == nil ? all.first : nil) else { return }
+        let target = serial.map { all.contains($0) ? [$0] : [] } ?? Array(all.prefix(1))
+        let fresh = Set(target).subtracting(seen)
+        seen = Set(target)
+        for s in fresh { setUp(s) }
+    }
+
+    /// Menu bar action: set up and open the app on the plugged-in phone now.
+    func launch() {
+        Thread.detachNewThread { [self] in
+            let all = devices()
+            if let s = serial.flatMap({ all.contains($0) ? $0 : nil }) ?? (serial == nil ? all.first : nil) { setUp(s) }
+        }
+    }
+
+    private func setUp(_ s: String) {
         if !run(["-s", s, "shell", "pm", "path", "app.folddisplay"]).1.contains("package:"), let apk = apkPath() {
             log("installing the phone app on \(s)")
             run(["-s", s, "install", "-r", apk], timeout: 60)
         }
         run(["-s", s, "reverse", "tcp:\(port)", "tcp:\(port)"])
         run(["-s", s, "shell", "am", "start", "-n", "app.folddisplay/.MainActivity", "--ez", "hud", hud ? "true" : "false"])
+        log("phone \(s) set up and app started")
     }
 
     /// APK next to the binary (repo layout) or from FOLDDISPLAY_APK.

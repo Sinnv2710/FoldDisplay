@@ -5,6 +5,7 @@
 import Foundation
 import CoreMedia
 import CoreVideo
+import AppKit
 
 var opts: [String: String] = [:]
 var flags = Set<String>()
@@ -15,6 +16,7 @@ do {
         if k.hasPrefix("--"), i + 1 < a.count, !a[i + 1].hasPrefix("--") { opts[k] = a[i + 1]; i += 2 } else { flags.insert(k); i += 1 }
     }
 }
+if flags.contains("--selftest-touch") { exit(selfTestTouch()) }
 let fps = Int(opts["--fps"] ?? "") ?? 60
 let bitrate = (Int(opts["--mbps"] ?? "") ?? 25) * 1_000_000
 let port = UInt16(opts["--port"] ?? "") ?? 27183
@@ -38,9 +40,23 @@ actor Controller {
     private var busy = false
     private var wanted: (Int, Int)?
     private var current: (Int, Int)?
+    private var dropAfter = false
+
+    /// Phone gone: remove the virtual display so macOS moves its windows back to the real screens.
+    func drop() async {
+        wanted = nil
+        if busy { dropAfter = true; return }
+        await teardown()
+    }
+
+    private func teardown() async {
+        liveLock.lock(); let old = live; live = nil; liveLock.unlock()
+        current = nil
+        if let old = old { await old.stop(); log("virtual display removed") }
+    }
 
     func want(_ w: Int, _ h: Int) async {
-        wanted = (w, h)
+        wanted = (w, h); dropAfter = false
         if busy { return }
         busy = true
         while let (ww, hh) = wanted {
@@ -49,6 +65,7 @@ actor Controller {
             current = await rebuild(ww, hh) ? (ww, hh) : nil
         }
         busy = false
+        if dropAfter { dropAfter = false; await teardown() }
     }
 
     private func rebuild(_ w: Int, _ h: Int) async -> Bool {
@@ -68,7 +85,7 @@ actor Controller {
 let controller = Controller()
 
 server.onClient = { up, hello in
-    guard up, let h = hello else { log("phone disconnected (the virtual display stays)"); return }
+    guard up, let h = hello else { log("phone disconnected: removing the virtual display"); Task { await controller.drop() }; return }
     log("phone connected: screen \(h.w)x\(h.h) @\(h.hz) Hz")
     let (w, hh) = fixedSize ?? (h.w & ~1, h.h & ~1)
     Task { await controller.want(w, hh) }
@@ -76,15 +93,20 @@ server.onClient = { up, hello in
 server.onKeyRequest = { currentPipeline()?.forceKey() }
 server.onAck = { us in let ms = Double(hostUs() - us) / 1000; stats.ack(ms: ms); if ProcessInfo.processInfo.environment["FD_TRACE"] != nil { log(String(format: "ack %@ %.1f ms", dupUs.contains(us) ? "push" : "real", ms)) } }
 server.onPong = { us in stats.pong(ms: Double(hostUs() - us) / 1000) }
-if !flags.contains("--no-touch") { server.onTouch = { a, _, x, y in currentPipeline()?.input.touch(action: a, x: x, y: y) } }
+let traceTouch = ProcessInfo.processInfo.environment["FD_TRACE"] != nil
+let touchOn = !flags.contains("--no-touch")
+server.onTouch = { a, id, x, y in
+    if traceTouch { log("touch \(["down", "move", "up"][min(Int(a), 2)]) id \(id) x \(x) y \(y)") }
+    if touchOn { currentPipeline()?.input.touch(action: a, id: id, x: x, y: y) }
+}
 server.start()
 
 let adb = Adb(serial: opts["--serial"], port: port, hud: !flags.contains("--no-hud"))
 if !flags.contains("--no-adb") {
     Thread.detachNewThread {
         while true {
-            if !server.hasClient { adb.ensureConnected() }
-            Thread.sleep(forTimeInterval: 4)
+            adb.poll()
+            Thread.sleep(forTimeInterval: 3)
         }
     }
 }
@@ -101,6 +123,13 @@ if flags.contains("--wiggle") {   // test aid: keep the screen changing by movin
         }
     }
 }
+
+let pins = Pins()
+PinRules.ensureFile()
+let pinTimer = DispatchSource.makeTimerSource(queue: .global())
+pinTimer.schedule(deadline: .now() + 2, repeating: 2)
+pinTimer.setEventHandler { if let p = currentPipeline() { pins.tick(displayID: p.vd.id) } }
+pinTimer.resume()
 
 let pinger = DispatchSource.makeTimerSource(queue: .global())
 pinger.schedule(deadline: .now() + 1, repeating: 0.1)
@@ -129,4 +158,4 @@ if let s = runSeconds { DispatchQueue.main.asyncAfter(deadline: .now() + s) { sh
 
 log("listening on 127.0.0.1:\(port); the display appears when the phone connects (adb reverse + app launch are automatic)")
 if flags.contains("--no-menu") { RunLoop.main.run() }
-MenuBar.run { (server.hasClient, currentPipeline().map { "\($0.width)x\($0.height)" } ?? "no display") }
+MenuBar.run(reconnect: { adb.launch() }, pins: { NSWorkspace.shared.open(URL(fileURLWithPath: PinRules.file)) }) { (server.hasClient, currentPipeline().map { "\($0.width)x\($0.height)" } ?? "no display") }

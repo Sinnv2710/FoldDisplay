@@ -60,22 +60,22 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         val c = client
         if (c != null) { c.updateScreen(width, height); return }
         val hz = display?.refreshRate?.toInt() ?: 60
-        client = Client(holder.surface, width, height, hz, intent?.getIntExtra("dec", 5) ?: 5, intent?.getIntExtra("panel", 0) ?: 0) { s -> runOnUiThread { hud.text = s } }.also { it.start() }
+        client = Client(holder.surface, width, height, hz, intent?.getIntExtra("dec", 5) ?: 5, intent?.getIntExtra("panel", 0) ?: 0) { s -> runOnUiThread { hud.text = s } }.also { it.onGone = { runOnUiThread { finishAndRemoveTask() } } }.also { it.start() }
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         client?.shutdown(); client = null
     }
 
+    /** Sends every finger (id, down/move/up) to the Mac; the Mac turns them into clicks, drags, scroll and zoom. */
     private fun onTouch(v: View, e: MotionEvent) {
-        val action = when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> 0
-            MotionEvent.ACTION_MOVE -> 1
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> 2
-            else -> return
+        val c = client ?: return
+        fun pos(i: Int) = Pair((e.getX(i) / v.width * 65535).toInt().coerceIn(0, 65535), (e.getY(i) / v.height * 65535).toInt().coerceIn(0, 65535))
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> { val i = e.actionIndex; val (x, y) = pos(i); c.sendTouch(0, e.getPointerId(i), x, y) }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> { val i = e.actionIndex; val (x, y) = pos(i); c.sendTouch(2, e.getPointerId(i), x, y) }
+            MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) { val (x, y) = pos(i); c.sendTouch(1, e.getPointerId(i), x, y) }
+            MotionEvent.ACTION_CANCEL -> for (i in 0 until e.pointerCount) { val (x, y) = pos(i); c.sendTouch(2, e.getPointerId(i), x, y) }
         }
-        val x = (e.x / v.width * 65535).toInt().coerceIn(0, 65535)
-        val y = (e.y / v.height * 65535).toInt().coerceIn(0, 65535)
-        client?.sendTouch(action, 0, x, y)
     }
 }

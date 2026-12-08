@@ -5,14 +5,20 @@ final class MenuBar: NSObject {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let statusLine = NSMenuItem(title: "Waiting for the phone", action: nil, keyEquivalent: "")
     private let state: () -> (connected: Bool, size: String)
+    private let reconnect: () -> Void
+    private let pins: () -> Void
 
-    init(state: @escaping () -> (connected: Bool, size: String)) {
-        self.state = state
+    init(reconnect: @escaping () -> Void, pins: @escaping () -> Void, state: @escaping () -> (connected: Bool, size: String)) {
+        self.state = state; self.reconnect = reconnect; self.pins = pins
         super.init()
         let m = NSMenu()
         statusLine.isEnabled = false
         m.addItem(statusLine)
         m.addItem(.separator())
+        let r = NSMenuItem(title: "Reconnect phone", action: #selector(reopen), keyEquivalent: "r"); r.target = self
+        m.addItem(r)
+        let e = NSMenuItem(title: "Edit pinned apps…", action: #selector(editPins), keyEquivalent: ""); e.target = self
+        m.addItem(e)
         m.addItem(NSMenuItem(title: "Quit FoldDisplay", action: #selector(quit), keyEquivalent: "q"))
         m.items.last?.target = self
         item.menu = m
@@ -26,11 +32,13 @@ final class MenuBar: NSObject {
         statusLine.title = s.connected ? "Streaming \(s.size)" : "Waiting for the phone (plug in the cable)"
     }
 
+    @objc private func editPins() { pins() }
+    @objc private func reopen() { reconnect() }
     @objc private func quit() { shutdown() }
 
-    static func run(state: @escaping () -> (connected: Bool, size: String)) -> Never {
+    static func run(reconnect: @escaping () -> Void, pins: @escaping () -> Void, state: @escaping () -> (connected: Bool, size: String)) -> Never {
         NSApplication.shared.setActivationPolicy(.accessory)
-        let bar = MenuBar(state: state)
+        let bar = MenuBar(reconnect: reconnect, pins: pins, state: state)
         withExtendedLifetime(bar) { NSApplication.shared.run() }
         exit(0)
     }

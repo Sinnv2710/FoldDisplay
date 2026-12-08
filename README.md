@@ -31,6 +31,21 @@ mac/.build/release/fold-display
 ```
 The virtual display is created when the phone connects, at the phone's own size, and rebuilds on rotation or fold.
 
+## Touch gestures (phone to Mac mouse)
+- tap = click, quick second tap = double click, hold 0.5 s = right click
+- one finger move = drag
+- two fingers move together = scroll, with momentum after you lift
+- two fingers spread or pinch = zoom (Ctrl+scroll: browsers, Preview, Maps)
+- Scroll feels backwards? Start the host with `FD_SCROLL_SIGN=-1`.
+- Needs Accessibility permission for the terminal or app that runs the host.
+
+## Connection behaviour
+- Cable out, host quit or phone app closed: the phone app closes by itself (no frozen picture) and the Mac removes the virtual display, so windows go back to your real screens.
+- Plug the cable in again and the host sets up `adb reverse` and opens the app. A phone that stays plugged in is not relaunched when you close the app; use the menu bar item "Reconnect phone".
+
+## Pinned apps
+Menu bar item "Edit pinned apps..." opens `~/.config/folddisplay/pins.txt`. One app name or bundle id per line (for example `Signal`). Their windows move to the Fold screen when the phone connects, once per window, so you can still drag one away.
+
 ## Host flags
 `--no-menu` `--no-touch` `--no-hud` `--serial ID` `--wiggle` `--seconds N` `--no-adb` `--dump FILE` `--fps N` `--mbps N` `--width N` `--height N`
 
@@ -47,6 +62,7 @@ Draws a pattern on the FoldDisplay screen only (no cursor warps, no touch inject
 
 ## Known limits
 - 120 fps at native size does not keep up (encoder ~99 fps). Use 60 fps or a lower resolution.
-- Touch input is built but needs Accessibility permission for the terminal; not yet tested by hand.
+- Gestures are unit-tested (`fold-display --selftest-touch`) but not yet tried by hand on the real screen (scroll direction, zoom feel).
+- Pinned apps need Accessibility permission and were only unit-tested (rules), not on real windows.
 - The Qualcomm decoder holds the newest frame, so the host re-sends the last picture 16 ms after the last real frame.
 - Not verified: long soak, HEVC, HiDPI mode list.

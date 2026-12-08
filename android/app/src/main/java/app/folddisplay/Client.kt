@@ -37,6 +37,10 @@ class Client(
 ) : Thread("fd-client") {
 
     @Volatile private var running = true
+    /** Called once when the Mac connection is gone for good (cable out, host quit): the activity closes instead of showing a frozen picture. */
+    @Volatile var onGone: () -> Unit = {}
+    private val startedAt = SystemClock.elapsedRealtime()
+    @Volatile private var connectedOnce = false
     @Volatile private var screenW = screenW
     @Volatile private var screenH = screenH
     @Volatile private var socket: Socket? = null
@@ -89,6 +93,8 @@ class Client(
             try { session() } catch (e: Exception) { status = "waiting for Mac (${e.javaClass.simpleName})" }
             stopDecoder()
             onStatus(status)
+            // Lost the Mac after being connected, or never found one for 20 s: quit instead of freezing the screen.
+            if (running && (connectedOnce || SystemClock.elapsedRealtime() - startedAt > 20_000)) { running = false; onGone() }
             if (running) SystemClock.sleep(500)
         }
     }
@@ -102,6 +108,7 @@ class Client(
         out = DataOutputStream(s.getOutputStream().buffered(1 shl 12))
         send(Wire.HELLO) { it.writeShort(screenW); it.writeShort(screenH); it.writeShort(hz) }
         status = "connected"
+        connectedOnce = true
         waitKey = true
         while (running) {
             val type = inp.readUnsignedByte()
