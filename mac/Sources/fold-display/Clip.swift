@@ -28,6 +28,7 @@ final class ClipSync {
     /// Call every ~0.5 s while a phone is connected.
     func poll() {
         lock.lock(); defer { lock.unlock() }
+        guard Settings.shared.clipboard else { seen = pb.changeCount; return }
         guard pb.changeCount != seen else { return }
         seen = pb.changeCount
         guard let t = pb.text(), !t.isEmpty, t.utf8.count <= ClipSync.maxBytes, t != fromPeer else { return }
@@ -36,7 +37,7 @@ final class ClipSync {
 
     func received(_ s: String) {
         lock.lock(); defer { lock.unlock() }
-        guard s.utf8.count <= ClipSync.maxBytes else { return }
+        guard Settings.shared.clipboard, s.utf8.count <= ClipSync.maxBytes else { return }
         fromPeer = s
         if pb.text() != s { pb.set(s) }
         seen = pb.changeCount
@@ -50,7 +51,10 @@ enum LoginItem {
     static let label = "app.folddisplay.host"
     static var plist: String { NSHomeDirectory() + "/Library/LaunchAgents/\(label).plist" }
 
-    static func install() -> Int32 {
+    /// `activate`: also load it into launchd now (CLI). The popover only writes the file, because a second host would fight for the port.
+    static var isInstalled: Bool { FileManager.default.fileExists(atPath: plist) }
+
+    static func install(activate: Bool = true) -> Int32 {
         let bin = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath().path
         let xml = """
         <?xml version="1.0" encoding="UTF-8"?>
@@ -64,14 +68,15 @@ enum LoginItem {
         """
         try? FileManager.default.createDirectory(atPath: (plist as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         do { try xml.write(toFile: plist, atomically: true, encoding: .utf8) } catch { print("cannot write \(plist): \(error)"); return 1 }
+        if !activate { return 0 }
         _ = sh(["bootout", "gui/\(getuid())/\(label)"])
         let r = sh(["bootstrap", "gui/\(getuid())", plist])
         print(r == 0 ? "FoldDisplay will start at login (\(bin))" : "launchctl bootstrap failed (\(r)); the plist is at \(plist)")
         return r
     }
 
-    static func uninstall() -> Int32 {
-        _ = sh(["bootout", "gui/\(getuid())/\(label)"])
+    static func uninstall(activate: Bool = true) -> Int32 {
+        if activate { _ = sh(["bootout", "gui/\(getuid())/\(label)"]) }
         try? FileManager.default.removeItem(atPath: plist)
         print("FoldDisplay no longer starts at login")
         return 0

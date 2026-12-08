@@ -1,44 +1,56 @@
 import AppKit
+import SwiftUI
 
-/// Menu bar item: shows whether the phone is connected, with a Quit entry. Runs the main run loop.
-final class MenuBar: NSObject {
-    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private let statusLine = NSMenuItem(title: "Waiting for the phone", action: nil, keyEquivalent: "")
-    private let state: () -> (connected: Bool, phone: String, size: String)
-    private let reconnect: () -> Void
-    private let pins: () -> Void
+/// Menu bar item with a popover (see docs/ui-design.html). Runs the main run loop.
+@MainActor
+final class MenuBar: NSObject, NSPopoverDelegate {
+    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let popover = NSPopover()
+    private let model: AppModel
 
-    init(reconnect: @escaping () -> Void, pins: @escaping () -> Void, state: @escaping () -> (connected: Bool, phone: String, size: String)) {
-        self.state = state; self.reconnect = reconnect; self.pins = pins
+    init(model: AppModel) {
+        self.model = model
         super.init()
-        let m = NSMenu()
-        statusLine.isEnabled = false
-        m.addItem(statusLine)
-        m.addItem(.separator())
-        let r = NSMenuItem(title: "Open on phone", action: #selector(reopen), keyEquivalent: "r"); r.target = self
-        m.addItem(r)
-        let e = NSMenuItem(title: "Edit pinned apps…", action: #selector(editPins), keyEquivalent: ""); e.target = self
-        m.addItem(e)
-        m.addItem(NSMenuItem(title: "Quit FoldDisplay", action: #selector(quit), keyEquivalent: "q"))
-        m.items.last?.target = self
-        item.menu = m
+        popover.behavior = .transient
+        popover.contentViewController = NSHostingController(rootView: PopoverView(m: model))
+        item.button?.target = self
+        item.button?.action = #selector(toggle)
         refresh()
-        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.refresh() }
+        if CommandLine.arguments.contains("--show-popover") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.toggle() } }   // test aid
+        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
     }
 
     private func refresh() {
-        let s = state()
-        item.button?.title = s.connected ? "▣ Fold" : "▢ Fold"
-        statusLine.title = s.connected ? "\(s.phone) (USB): \(s.size)" : "No phone connected (plug in the cable, open FoldDisplay on it)"
+        model.refresh()
+        item.button?.image = MenuBar.glyph(active: model.streaming)
+        item.button?.toolTip = model.streaming ? "FoldDisplay: streaming to \(model.phone)" : "FoldDisplay"
     }
 
-    @objc private func editPins() { pins() }
-    @objc private func reopen() { reconnect() }
-    @objc private func quit() { shutdown() }
+    @objc private func toggle() {
+        guard let b = item.button else { return }
+        if popover.isShown { popover.performClose(nil); return }
+        model.refresh()
+        popover.show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+    }
 
-    static func run(reconnect: @escaping () -> Void, pins: @escaping () -> Void, state: @escaping () -> (connected: Bool, phone: String, size: String)) -> Never {
+    /// Template image (follows light/dark): Mac screen, Fold screen, filled when streaming.
+    static func glyph(active: Bool) -> NSImage {
+        let img = NSImage(size: NSSize(width: 20, height: 16), flipped: false) { _ in
+            NSColor.black.setStroke(); NSColor.black.setFill()
+            let mac = NSBezierPath(roundedRect: NSRect(x: 1.5, y: 5, width: 11, height: 8), xRadius: 1.6, yRadius: 1.6); mac.lineWidth = 1.4; mac.stroke()
+            NSBezierPath(roundedRect: NSRect(x: 0.5, y: 2.6, width: 13, height: 1.3), xRadius: 0.65, yRadius: 0.65).fill()
+            let fold = NSBezierPath(roundedRect: NSRect(x: 15, y: 4.5, width: 4, height: 9), xRadius: 1.4, yRadius: 1.4)
+            if active { fold.fill() } else { fold.lineWidth = 1.3; fold.stroke() }
+            return true
+        }
+        img.isTemplate = true
+        return img
+    }
+
+    nonisolated static func run(model: AppModel) -> Never {
         NSApplication.shared.setActivationPolicy(.accessory)
-        let bar = MenuBar(reconnect: reconnect, pins: pins, state: state)
+        let bar = MainActor.assumeIsolated { MenuBar(model: model) }
         withExtendedLifetime(bar) { NSApplication.shared.run() }
         exit(0)
     }

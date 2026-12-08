@@ -1,7 +1,7 @@
 // fold-display: use a Galaxy Z Fold as a wired second display for this Mac.
 // The virtual display is created when the phone connects, at the phone's own screen size.
 // usage: fold-display [--fps 60] [--mbps 25] [--port 27183] [--width W --height H] [--serial ID]
-//                     [--no-adb] [--launch] [--no-menu] [--no-clipboard] [--install-login|--uninstall-login] [--no-hud] [--no-touch] [--wiggle] [--seconds N]
+//                     [--no-adb] [--launch] [--no-menu] [--show-popover] [--no-clipboard] [--install-login|--uninstall-login] [--no-hud] [--no-touch] [--wiggle] [--seconds N]
 import Foundation
 import CoreMedia
 import CoreVideo
@@ -18,6 +18,7 @@ do {
 }
 if flags.contains("--install-login") { exit(LoginItem.install()) }
 if flags.contains("--uninstall-login") { exit(LoginItem.uninstall()) }
+if let out = opts["--render-popover"] { exit(MainActor.assumeIsolated { renderPopover(to: out, state: opts["--state"] ?? "streaming") }) }
 if flags.contains("--selftest-touch") { exit(selfTestTouch()) }
 let fps = Int(opts["--fps"] ?? "") ?? 60
 let bitrate = (Int(opts["--mbps"] ?? "") ?? 25) * 1_000_000
@@ -117,10 +118,11 @@ server.onKeyRequest = { currentPipeline()?.forceKey() }
 server.onAck = { us in let ms = Double(hostUs() - us) / 1000; stats.ack(ms: ms); if ProcessInfo.processInfo.environment["FD_TRACE"] != nil { log(String(format: "ack %@ %.1f ms", dupUs.contains(us) ? "push" : "real", ms)) } }
 server.onPong = { us in stats.pong(ms: Double(hostUs() - us) / 1000) }
 let traceTouch = ProcessInfo.processInfo.environment["FD_TRACE"] != nil
-let touchOn = !flags.contains("--no-touch")
+if flags.contains("--no-touch") { Settings.shared.forceOff("touch") }
+if flags.contains("--no-clipboard") { Settings.shared.forceOff("clipboard") }
 server.onTouch = { a, id, x, y in
     if traceTouch { log("touch \(["down", "move", "up"][min(Int(a), 2)]) id \(id) x \(x) y \(y)") }
-    if touchOn { currentPipeline()?.input.touch(action: a, id: id, x: x, y: y) }
+    if Settings.shared.touch { currentPipeline()?.input.touch(action: a, id: id, x: x, y: y) }
 }
 let clip = flags.contains("--no-clipboard") ? nil : ClipSync(pasteboard: SystemPasteboard(), send: { server.sendClip($0) })
 server.onClip = { if ProcessInfo.processInfo.environment["FD_TRACE"] != nil { log("clip from phone \($0.utf8.count) bytes") }; clip?.received($0) }
@@ -187,4 +189,11 @@ if let s = runSeconds { DispatchQueue.main.asyncAfter(deadline: .now() + s) { sh
 
 log("listening on 127.0.0.1:\(port); the display appears when the phone connects (adb reverse + app launch are automatic)")
 if flags.contains("--no-menu") { RunLoop.main.run() }
-MenuBar.run(reconnect: { adb.launch() }, pins: { NSWorkspace.shared.open(URL(fileURLWithPath: PinRules.file)) }) { (server.hasClient, phoneName, streaming ? (currentPipeline().map { "\($0.width)x\($0.height)" } ?? "starting") : "press Connect on the phone") }
+let model = MainActor.assumeIsolated { AppModel() }
+MainActor.assumeIsolated {
+    model.state = { (server.hasClient, phoneName, streaming, currentPipeline().map { "\($0.width)x\($0.height)" } ?? "starting") }
+    model.snapshot = { stats.snapshot() }
+    model.openOnPhone = { adb.launch() }
+    model.quit = { shutdown() }
+}
+MenuBar.run(model: model)

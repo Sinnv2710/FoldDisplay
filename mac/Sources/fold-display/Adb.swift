@@ -72,7 +72,8 @@ final class Adb {
         let bin = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
         var repo = bin.deletingLastPathComponent()
         while repo.path != "/", !FileManager.default.fileExists(atPath: repo.appendingPathComponent("android/gradlew").path) { repo.deleteLastPathComponent() }
-        let c: [String?] = [ProcessInfo.processInfo.environment["FOLDDISPLAY_APK"], repo.appendingPathComponent("android/app/build/outputs/apk/debug/app-debug.apk").path]
+        let inBundle = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/FoldDisplay.apk").path
+        let c: [String?] = [ProcessInfo.processInfo.environment["FOLDDISPLAY_APK"], inBundle, repo.appendingPathComponent("android/app/build/outputs/apk/debug/app-debug.apk").path]
         return c.compactMap { $0 }.first { FileManager.default.fileExists(atPath: $0) }
     }
 

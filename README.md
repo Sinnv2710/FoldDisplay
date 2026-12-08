@@ -15,6 +15,16 @@ Pipeline: CGVirtualDisplay -> ScreenCaptureKit -> VideoToolbox H.264 -> TCP over
 - Android SDK platform-tools (`adb`), USB debugging on
 - Screen Recording permission for the terminal or host app
 
+## Install as an app
+```
+tools/make-app.sh
+open dist/FoldDisplay.app
+```
+Builds `dist/FoldDisplay.app` (menu bar app with the icon; the phone APK is inside and gets installed on the Fold when missing). Drag it to /Applications if you like. Screen Recording and Accessibility permissions then belong to FoldDisplay itself instead of your terminal. `adb` still comes from Homebrew or the Android SDK.
+
+## Menu bar popover
+Click the icon in the menu bar: status and live latency graph, switches for Clipboard sync, Touch input and Start at login (saved in `~/.config/folddisplay/settings.json`), the apps pinned to the Fold (click one to remove it, "+ add" lists the open apps), Open on phone, Quit. The icon is outlined while idle and filled while streaming.
+
 ## Build and run
 Mac host:
 ```

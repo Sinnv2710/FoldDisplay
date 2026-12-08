@@ -24,6 +24,22 @@ enum PinRules {
         return CGRect(x: b.minX + 20, y: b.minY + 40, width: size.width, height: size.height)
     }
 
+    static func current() -> [String] { parse((try? String(contentsOfFile: file, encoding: .utf8)) ?? "") }
+
+    static func add(_ name: String) {
+        ensureFile()
+        var t = (try? String(contentsOfFile: file, encoding: .utf8)) ?? template
+        if current().contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) { return }
+        if !t.hasSuffix("\n") { t += "\n" }
+        try? (t + name + "\n").write(toFile: file, atomically: true, encoding: .utf8)
+    }
+
+    static func remove(_ name: String) {
+        guard let t = try? String(contentsOfFile: file, encoding: .utf8) else { return }
+        let kept = t.split(separator: "\n", omittingEmptySubsequences: false).filter { $0.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(name) != .orderedSame }
+        try? kept.joined(separator: "\n").write(toFile: file, atomically: true, encoding: .utf8)
+    }
+
     static func ensureFile() {
         if !FileManager.default.fileExists(atPath: file) {
             try? FileManager.default.createDirectory(atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
