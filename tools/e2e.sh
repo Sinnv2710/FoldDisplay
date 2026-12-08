@@ -8,7 +8,7 @@ mkdir -p "$H/.scratch"; [ -x "$H/.scratch/pattern" ] || swiftc -O "$H/tools/patt
 [ -n "$D" ] || { echo "FAIL no phone"; exit 1; }
 adb -s "$D" shell am force-stop app.folddisplay; sleep 1
 L="$H/.scratch/e2e-host.log"
-FD_TRACE=1 perl -e 'alarm 90; exec @ARGV' "$H/mac/.build/release/fold-display" --no-touch --seconds $((S*2+14)) >"$L" 2>&1 & HP=$!
+FD_TRACE=1 perl -e 'alarm 90; exec @ARGV' "$H/mac/.build/release/fold-display" --no-touch --no-menu --seconds $((S*2+14)) >"$L" 2>&1 & HP=$!
 for i in $(seq 1 20); do grep -q "streaming " "$L" && break; sleep 1; done
 grep -q "streaming " "$L" || { echo "FAIL no stream (phone did not connect)"; kill $HP; exit 1; }
 "$H/.scratch/pattern" anim $S >/dev/null & sleep 3

@@ -1,7 +1,7 @@
 // fold-display: use a Galaxy Z Fold as a wired second display for this Mac.
 // The virtual display is created when the phone connects, at the phone's own screen size.
 // usage: fold-display [--fps 60] [--mbps 25] [--port 27183] [--width W --height H] [--serial ID]
-//                     [--no-adb] [--no-hud] [--no-touch] [--wiggle] [--seconds N]
+//                     [--no-adb] [--no-menu] [--no-hud] [--no-touch] [--wiggle] [--seconds N]
 import Foundation
 import CoreMedia
 import CoreVideo
@@ -128,4 +128,5 @@ let sigs = [SIGINT, SIGTERM].map { s -> DispatchSourceSignal in
 if let s = runSeconds { DispatchQueue.main.asyncAfter(deadline: .now() + s) { shutdown() } }
 
 log("listening on 127.0.0.1:\(port); the display appears when the phone connects (adb reverse + app launch are automatic)")
-RunLoop.main.run()
+if flags.contains("--no-menu") { RunLoop.main.run() }
+MenuBar.run { (server.hasClient, currentPipeline().map { "\($0.width)x\($0.height)" } ?? "no display") }

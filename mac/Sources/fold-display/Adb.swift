@@ -37,8 +37,21 @@ final class Adb {
     func ensureConnected() {
         let all = devices()
         guard let s = serial.flatMap({ all.contains($0) ? $0 : nil }) ?? (serial == nil ? all.first : nil) else { return }
+        if !run(["-s", s, "shell", "pm", "path", "app.folddisplay"]).1.contains("package:"), let apk = apkPath() {
+            log("installing the phone app on \(s)")
+            run(["-s", s, "install", "-r", apk], timeout: 60)
+        }
         run(["-s", s, "reverse", "tcp:\(port)", "tcp:\(port)"])
         run(["-s", s, "shell", "am", "start", "-n", "app.folddisplay/.MainActivity", "--ez", "hud", hud ? "true" : "false"])
+    }
+
+    /// APK next to the binary (repo layout) or from FOLDDISPLAY_APK.
+    private func apkPath() -> String? {
+        let bin = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+        var repo = bin.deletingLastPathComponent()
+        while repo.path != "/", !FileManager.default.fileExists(atPath: repo.appendingPathComponent("android/gradlew").path) { repo.deleteLastPathComponent() }
+        let c: [String?] = [ProcessInfo.processInfo.environment["FOLDDISPLAY_APK"], repo.appendingPathComponent("android/app/build/outputs/apk/debug/app-debug.apk").path]
+        return c.compactMap { $0 }.first { FileManager.default.fileExists(atPath: $0) }
     }
 
     func cleanup() {

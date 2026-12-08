@@ -156,5 +156,16 @@
 <li>Primary use: reading and chat (60 Hz is enough), or scrolling and video (push for 120 Hz). (Default: 60 Hz first.)</li>
 <li>Touch input back to the Mac in scope for v1. (Default: yes, in P3.)</li>
 </ol>
+<h2>Status 2026-12-08</h2>
+<table><tr><th>Item</th><th>State</th></tr>
+<tr><td>P0 spikes, P1 MVP stream (60 fps, 2184x1968, about 37 ms e2e)</td><td>done</td></tr>
+<tr><td>P2 measurement, decoder variant 5 default, held-frame fix (idle push)</td><td>done, tools/e2e.sh passes</td></tr>
+<tr><td>P3 auto-connect, adb reverse, auto-launch, reconnect, fold/rotation rebuild</td><td>done</td></tr>
+<tr><td>P3 menu bar item (status, Quit)</td><td>done</td></tr>
+<tr><td>P3 touch input to Mac</td><td>coded, not tested by hand (Accessibility permission)</td></tr>
+<tr><td>P4 APK auto-install from the host</td><td>done (tested on a clean phone)</td></tr>
+<tr><td>P4 bundled adb, signed app bundle, launch at login</td><td>not yet</td></tr>
+<tr><td>HiDPI mode list, 120 Hz, HEVC, soak test</td><td>not yet</td></tr>
+<tr><td>GitHub repo</td><td>decision open (local only, 3 commits)</td></tr></table>
 </body>
 </html>
