@@ -159,7 +159,7 @@ class StartPanel(c: Context, private val onConnect: () -> Unit, private val onCl
     }
 
     /** phase 0 = looking, 1 = found. `connecting` after the button was pressed. */
-    fun render(phase: Int, mac: String, connecting: Boolean) {
+    fun render(phase: Int, mac: String, connecting: Boolean, error: String = "") {
         val c = context
         col.removeAllViews()
         fun add(v: View, topDp: Float = 0f) { col.addView(v, LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dpi(c, topDp); gravity = Gravity.CENTER_HORIZONTAL }) }
@@ -184,6 +184,7 @@ class StartPanel(c: Context, private val onConnect: () -> Unit, private val onCl
             }, 16f)
             add(Ui.title(c, if (mac.isEmpty()) "Found your Mac" else "Found $mac"), 14f)
             add(Ui.sub(c, "Use this screen as a second display."), 6f)
+            if (error.isNotEmpty()) add(Ui.text(c, error, 13f, Ui.BAD).apply { setPadding(Ui.dpi(c, 24f), 0, Ui.dpi(c, 24f), 0) }, 12f)
             add(Ui.button(c, "Connect display", "primary", onConnect), 26f)
             add(Ui.button(c, "Close", "quiet", onClose), 6f)
         }

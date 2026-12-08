@@ -22,6 +22,14 @@ open dist/FoldDisplay.app
 ```
 Builds `dist/FoldDisplay.app` (menu bar app with the icon; the phone APK is inside and gets installed on the Fold when missing). Drag it to /Applications if you like. Screen Recording and Accessibility permissions then belong to FoldDisplay itself instead of your terminal. `adb` still comes from Homebrew or the Android SDK.
 
+## Permissions
+macOS does not let any app turn on Screen Recording or Accessibility by itself (only you, or your company's MDM profile, can). FoldDisplay does the rest:
+- On first launch it shows the system prompt and opens the popover with a **Permissions** card: a Grant button per permission that opens the exact Settings page, and a tick once it is allowed (checked every second).
+- Screen Recording only works after a restart; the card then shows a Restart button.
+- If you press Connect on the phone before it is allowed, the phone says so in red under the button.
+- `tools/make-app.sh` signs the app with a fixed requirement (the bundle id), so the grants should survive rebuilds. This is not verified yet: if macOS asks again after a rebuild, tell me.
+- For a team: an MDM profile (PPPC) can pre-approve both permissions for `app.folddisplay.host`.
+
 ## Menu bar popover
 Click the icon in the menu bar: status and live latency graph, switches for Clipboard sync, Touch input and Start at login (saved in `~/.config/folddisplay/settings.json`), the apps pinned to the Fold (click one to remove it, "+ add" lists the open apps), Open on phone, Quit. The icon is outlined while idle and filled while streaming.
 

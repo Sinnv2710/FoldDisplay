@@ -25,5 +25,6 @@ cat > "$A/Contents/Info.plist" <<'PL'
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PL
-codesign --force --deep --sign - "$A" 2>&1 | tail -1
+# Stable identity: the requirement names the bundle id, so macOS keeps the Screen Recording / Accessibility grants across rebuilds.
+codesign --force --deep --sign - -r='designated => identifier "app.folddisplay.host"' "$A" 2>&1 | tail -1
 echo "built $A"

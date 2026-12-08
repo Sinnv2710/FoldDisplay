@@ -66,6 +66,7 @@ actor Controller {
             wanted = nil
             if let c = current, c == (ww, hh) { currentPipeline()?.forceKey(); continue }
             current = await rebuild(ww, hh) ? (ww, hh) : nil
+            if current == nil { streaming = false; server.sendError("The Mac could not start the display. Check Screen Recording in the FoldDisplay menu bar icon."); server.sendReady() }
         }
         busy = false
         if dropAfter { dropAfter = false; await teardown() }
@@ -106,6 +107,12 @@ server.onStart = {
     guard phoneSize.0 > 0 else { return }
     if let t = ProcessInfo.processInfo.environment["FD_CLIPTEST"] { DispatchQueue.global().asyncAfter(deadline: .now() + 2) { server.sendClip(t) } }
     if streaming { return }
+    guard Permissions.screen else {
+        log("phone pressed Connect but Screen Recording is not allowed")
+        Permissions.requestScreen()
+        server.sendError("The Mac has not allowed Screen Recording for FoldDisplay yet. Open the FoldDisplay icon in the Mac menu bar and press Grant.")
+        return
+    }
     streaming = true
     log("phone pressed Connect")
     Task { await controller.want(phoneSize.0, phoneSize.1) }

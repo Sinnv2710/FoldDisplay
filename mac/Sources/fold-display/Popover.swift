@@ -15,6 +15,9 @@ final class AppModel: ObservableObject {
     @Published var touch = Settings.shared.touch
     @Published var login = LoginItem.isInstalled
     @Published var pins: [String] = PinRules.current()
+    @Published var screenOK = Permissions.screen
+    @Published var axOK = Permissions.accessibility
+    @Published var restartNeeded = Permissions.needsRestart
 
     var state: () -> (connected: Bool, phone: String, streaming: Bool, size: String) = { (false, "", false, "") }
     var snapshot: () -> (fps: Int, e2e: Double, history: [Double]) = { (0, 0, []) }
@@ -24,6 +27,7 @@ final class AppModel: ObservableObject {
     func refresh() {
         let s = state(); connected = s.connected; phone = s.phone; streaming = s.streaming; size = s.size
         let m = snapshot(); fps = m.fps; e2e = m.e2e; history = m.history
+        screenOK = Permissions.screen; axOK = Permissions.accessibility; restartNeeded = Permissions.needsRestart
         clipboard = Settings.shared.clipboard; touch = Settings.shared.touch; login = LoginItem.isInstalled; pins = PinRules.current()
     }
 
@@ -93,6 +97,39 @@ struct ToggleRow: View {
     }
 }
 
+struct PermissionRow: View {
+    let title: String; let why: String; let ok: Bool; let grant: () -> Void
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill").foregroundStyle(ok ? Color.accent : Color(red: 0.98, green: 0.75, blue: 0.14))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 13, weight: .medium))
+                Text(ok ? "Allowed" : why).font(.system(size: 11)).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            if !ok { Button("Grant", action: grant).buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.ink).padding(.horizontal, 10).padding(.vertical, 4).background(Capsule().fill(Color.accent)) }
+        }
+    }
+}
+
+struct PermissionsCard: View {
+    @ObservedObject var m: AppModel
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Two permissions to allow").font(.system(size: 12, weight: .semibold))
+            PermissionRow(title: "Screen Recording", why: "Needed to send the second display to the phone.", ok: m.screenOK) { Permissions.requestScreen(); Permissions.openScreenSettings() }
+            PermissionRow(title: "Accessibility", why: "Needed for touch, scroll and pinned apps.", ok: m.axOK) { Permissions.requestAccessibility(); Permissions.openAccessibilitySettings() }
+            if m.restartNeeded {
+                HStack { Text("Screen Recording was just allowed. Restart to use it.").font(.system(size: 11)).foregroundStyle(Color.muted); Spacer()
+                    Button("Restart") { Permissions.restart() }.buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.ink).padding(.horizontal, 10).padding(.vertical, 4).background(Capsule().fill(Color.accent)) }
+            }
+        }
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color(red: 0.98, green: 0.75, blue: 0.14).opacity(0.10)))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(red: 0.98, green: 0.75, blue: 0.14).opacity(0.3)))
+    }
+}
+
 struct PopoverView: View {
     @ObservedObject var m: AppModel
 
@@ -103,6 +140,7 @@ struct PopoverView: View {
                 Spacer()
                 Chip(text: m.streaming ? "Streaming" : (m.connected ? "Ready" : "Idle"), on: m.connected)
             }
+            if !(m.screenOK && m.axOK) || m.restartNeeded { PermissionsCard(m: m) }
             if m.connected {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
@@ -181,6 +219,7 @@ func renderPopover(to path: String, state: String) -> Int32 {
     for i in 0..<60 { let wave: Double = 3.0 * sin(Double(i) / 4.0); let jitter: Double = Double((i * 7) % 5); h.append(21.0 + wave + jitter) }
     m.history = h
     m.pins = ["Signal", "Terminal"]; m.login = state == "streaming"
+    m.screenOK = state != "perm"; m.axOK = state == "streaming"; m.restartNeeded = false
     _ = NSApplication.shared
     let host = NSHostingView(rootView: PopoverView(m: m))
     let size = host.fittingSize

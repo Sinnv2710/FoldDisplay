@@ -138,6 +138,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         client = Client(holder.surface, width, height, hz, intent?.getIntExtra("dec", 5) ?: 5, intent?.getIntExtra("panel", 0) ?: 0, autoStart) { _ ->
             runOnUiThread { if (sheet.visibility == View.VISIBLE) refreshSheet() }
         }.also {
+            it.onError = { msg -> runOnUiThread { connecting = false; startPanel.render(1, client?.macName.orEmpty(), false, msg) } }
             it.onPhase = { p -> runOnUiThread { showPhase(p) } }
             it.onGone = { runOnUiThread { finishAndRemoveTask() } }
             it.onClip = { t -> android.util.Log.i("FoldDisplay", "clip from Mac: ${t.length} chars"); runOnUiThread { lastClip = t; clipboard.setPrimaryClip(ClipData.newPlainText("Mac", t)) } }

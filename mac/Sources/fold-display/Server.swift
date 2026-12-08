@@ -130,6 +130,13 @@ final class Server {
         }
     }
 
+    func sendError(_ text: String) {
+        q.async {
+            guard let c = self.conn, c.state == .ready else { return }
+            c.send(content: message(Msg.error, Data(text.utf8)), completion: .contentProcessed { _ in })
+        }
+    }
+
     func sendClip(_ text: String) {
         q.async {
             guard let c = self.conn, c.state == .ready else { return }

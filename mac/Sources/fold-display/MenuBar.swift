@@ -16,6 +16,11 @@ final class MenuBar: NSObject, NSPopoverDelegate {
         item.button?.target = self
         item.button?.action = #selector(toggle)
         refresh()
+        // First launch: show the system prompts once and open the popover so the missing permissions are visible.
+        if !Permissions.screen || !Permissions.accessibility {
+            Permissions.requestScreen()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in if self?.popover.isShown == false { self?.toggle() } }
+        }
         if CommandLine.arguments.contains("--show-popover") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.toggle() } }   // test aid
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
     }

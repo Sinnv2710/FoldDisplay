@@ -23,6 +23,7 @@ object Wire {
     const val CLIP = 8    // both ways: UTF-8 clipboard text, max 64 KB
     const val START = 9   // phone -> mac: begin streaming (the Connect button)
     const val STOP = 10   // phone -> mac: stop streaming, keep the link
+    const val ERROR = 12  // mac -> phone: UTF-8 text, why Connect did not work
     const val READY = 11  // mac -> phone: host is there and idle; payload = Mac name (UTF-8)
 }
 
@@ -51,6 +52,7 @@ class Client(
     @Volatile var statDropped = 0
     /** 0 = no host yet, 1 = host found and idle (show the Connect button), 2 = streaming. */
     @Volatile var phase = 0
+    @Volatile var onError: (String) -> Unit = {}
     @Volatile var onPhase: (Int) -> Unit = {}
     private var autoSent = false
     private fun changePhase(p: Int) { if (phase != p) { phase = p; onPhase(p) } }
@@ -162,6 +164,7 @@ class Client(
                     feed(pts, flags and 1 != 0, n)
                 }
                 Wire.PING -> { val v = inp.readLong(); try { send(Wire.PING) { it.writeLong(v) } } catch (_: Exception) {} }
+                Wire.ERROR -> { val b = ByteArray(len); inp.readFully(b); onError(String(b, Charsets.UTF_8)) }
                 Wire.READY -> {
                     val b = ByteArray(len); inp.readFully(b); macName = String(b, Charsets.UTF_8)
                     stopDecoder(); status = "ready"; changePhase(1)
