@@ -130,3 +130,10 @@ Measured on the Fold 7 with a busy screen: 120 Hz at 2184x1968 reaches about 100
 - `adb` is inside the app, so the Mac needs no Android tools. The phone only needs USB debugging on and the "Allow USB debugging" prompt accepted; the popover says when that prompt is waiting.
 - First run turns on start at login. From the next login the app also asks launchd to start it when a Samsung phone is plugged in (USB vendor 0x04E8), even if it was quit. The launchd registration is verified; a real plug-in start is not yet.
 - `tools/make-app.sh` builds in this order: lite Mac app, zip, phone APK with the zip, full Mac app with the APK.
+
+## Releases
+
+- `VERSION` holds the one version for the Mac app and the phone app (the Android versionCode is major*10000 + minor*100 + patch, so minor and patch stay below 100).
+- **CI** (`.github/workflows/ci.yml`) runs on every push and pull request: builds the Mac host, runs `--selftest-touch`, builds the phone app and the full app bundle.
+- **Release**: GitHub, Actions, release, Run workflow. Choose `patch`, `minor`, `major` or type an exact version. It bumps `VERSION`, builds both apps, commits `Release vX.Y.Z` to main, tags it and publishes a GitHub release with `FoldDisplay-mac-vX.Y.Z.zip`, `FoldDisplay-phone-vX.Y.Z.apk` and `SHA256SUMS.txt`.
+- Not notarized: the Mac app opens after a right-click and Open. The phone APK is signed with the debug key.
