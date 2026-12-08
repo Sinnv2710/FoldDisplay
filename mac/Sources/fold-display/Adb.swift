@@ -45,6 +45,12 @@ final class Adb {
         let fresh = Set(target).subtracting(seen)
         seen = Set(target)
         for s in fresh { setUp(s, openApp: launchOnPlug) }
+        // Still listed but the tunnel is gone (adb restarted, USB debugging toggled quickly): put it back, the phone app reconnects by itself.
+        for s in target where !fresh.contains(s) {
+            if !run(["-s", s, "reverse", "--list"], timeout: 3).1.contains("tcp:\(port)") {
+                run(["-s", s, "reverse", "tcp:\(port)", "tcp:\(port)"]); log("phone \(s): tunnel was lost, restored")
+            }
+        }
     }
 
     /// Menu bar action: set up and open the app on the plugged-in phone now.
