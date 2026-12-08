@@ -86,6 +86,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         rootRef = root
     }
 
+    private val COACH_ENABLED = false
     private var rootRef: FrameLayout? = null
     private var searchSlow = false
 
@@ -127,6 +128,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     }
 
     private fun maybeShowCoach() {
+        if (!COACH_ENABLED) return   // touch is off by default on the Mac, so the gesture tips would mislead
         val prefs = getSharedPreferences("fd", MODE_PRIVATE)
         if (prefs.getBoolean("coach_done", false) || coach != null) return
         val card = CoachCard(this) { prefs.edit().putBoolean("coach_done", true).apply(); rootRef?.removeView(coach); coach = null }

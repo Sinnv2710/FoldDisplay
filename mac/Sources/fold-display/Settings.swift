@@ -15,7 +15,7 @@ final class Settings {
 
     func forceOff(_ key: String) { lock.lock(); forcedOff.insert(key); lock.unlock() }
 
-    func get(_ key: String) -> Bool { lock.lock(); defer { lock.unlock() }; return !forcedOff.contains(key) && (values[key] ?? true) }
+    func get(_ key: String) -> Bool { lock.lock(); defer { lock.unlock() }; return !forcedOff.contains(key) && (values[key] ?? (key != "touch")) }   // touch is off until switched on in the popover
 
     func set(_ key: String, _ on: Bool) {
         lock.lock(); values[key] = on; let copy = values; lock.unlock()
