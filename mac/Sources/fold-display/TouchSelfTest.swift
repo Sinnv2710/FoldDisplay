@@ -67,6 +67,19 @@ func selfTestTouch() -> Int32 {
     check("window off the display is moved onto it", PinRules.target(window: CGRect(x: 100, y: 100, width: 800, height: 600), display: disp).map { disp.contains($0) } == true, "")
     check("window already on the display is left alone", PinRules.target(window: CGRect(x: -900, y: 100, width: 500, height: 400), display: disp) == nil, "")
     check("big window is shrunk to fit", PinRules.target(window: CGRect(x: 0, y: 0, width: 3000, height: 2000), display: disp).map { disp.contains($0) } == true, "")
+    final class FakePB: PasteboardLike { var changeCount = 0; var s: String?; func text() -> String? { s }; func set(_ v: String) { s = v; changeCount += 1 } }
+    let fp = FakePB(); var sent: [String] = []
+    let cs = ClipSync(pasteboard: fp, send: { sent.append($0) })
+    fp.set("from mac"); cs.poll(); cs.poll()
+    check("mac copy is sent once", sent == ["from mac"], "\(sent)")
+    cs.received("from phone")
+    check("phone text lands on the Mac pasteboard", fp.s == "from phone", "\(fp.s ?? "nil")")
+    cs.poll()
+    check("no echo back to the phone", sent == ["from mac"], "\(sent)")
+    fp.set("again"); cs.poll()
+    check("next mac copy is sent", sent == ["from mac", "again"], "\(sent)")
+    fp.set(String(repeating: "x", count: ClipSync.maxBytes + 1)); cs.poll()
+    check("oversized text is not sent", sent.count == 2, "")
     print(fails == 0 ? "ALL PASS" : "\(fails) FAILED")
     return fails == 0 ? 0 : 1
 }

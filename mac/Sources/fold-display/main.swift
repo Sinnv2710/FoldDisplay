@@ -1,7 +1,7 @@
 // fold-display: use a Galaxy Z Fold as a wired second display for this Mac.
 // The virtual display is created when the phone connects, at the phone's own screen size.
 // usage: fold-display [--fps 60] [--mbps 25] [--port 27183] [--width W --height H] [--serial ID]
-//                     [--no-adb] [--no-menu] [--no-hud] [--no-touch] [--wiggle] [--seconds N]
+//                     [--no-adb] [--no-menu] [--no-clipboard] [--install-login|--uninstall-login] [--no-hud] [--no-touch] [--wiggle] [--seconds N]
 import Foundation
 import CoreMedia
 import CoreVideo
@@ -16,6 +16,8 @@ do {
         if k.hasPrefix("--"), i + 1 < a.count, !a[i + 1].hasPrefix("--") { opts[k] = a[i + 1]; i += 2 } else { flags.insert(k); i += 1 }
     }
 }
+if flags.contains("--install-login") { exit(LoginItem.install()) }
+if flags.contains("--uninstall-login") { exit(LoginItem.uninstall()) }
 if flags.contains("--selftest-touch") { exit(selfTestTouch()) }
 let fps = Int(opts["--fps"] ?? "") ?? 60
 let bitrate = (Int(opts["--mbps"] ?? "") ?? 25) * 1_000_000
@@ -86,6 +88,8 @@ let controller = Controller()
 
 server.onClient = { up, hello in
     guard up, let h = hello else { log("phone disconnected: removing the virtual display"); Task { await controller.drop() }; return }
+    clip?.resetBaseline()
+    if let t = ProcessInfo.processInfo.environment["FD_CLIPTEST"] { DispatchQueue.global().asyncAfter(deadline: .now() + 2) { server.sendClip(t) } }   // test aid: Mac -> phone without touching the Mac pasteboard
     log("phone connected: screen \(h.w)x\(h.h) @\(h.hz) Hz")
     let (w, hh) = fixedSize ?? (h.w & ~1, h.h & ~1)
     Task { await controller.want(w, hh) }
@@ -99,6 +103,12 @@ server.onTouch = { a, id, x, y in
     if traceTouch { log("touch \(["down", "move", "up"][min(Int(a), 2)]) id \(id) x \(x) y \(y)") }
     if touchOn { currentPipeline()?.input.touch(action: a, id: id, x: x, y: y) }
 }
+let clip = flags.contains("--no-clipboard") ? nil : ClipSync(pasteboard: SystemPasteboard(), send: { server.sendClip($0) })
+server.onClip = { if ProcessInfo.processInfo.environment["FD_TRACE"] != nil { log("clip from phone \($0.utf8.count) bytes") }; clip?.received($0) }
+let clipTimer = DispatchSource.makeTimerSource(queue: .global())
+clipTimer.schedule(deadline: .now() + 1, repeating: 0.5)
+clipTimer.setEventHandler { if server.hasClient { clip?.poll() } }
+clipTimer.resume()
 server.start()
 
 let adb = Adb(serial: opts["--serial"], port: port, hud: !flags.contains("--no-hud"))

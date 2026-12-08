@@ -10,6 +10,7 @@ enum Msg {
     static let touch: UInt8 = 5   // phone -> mac: u8 action, u8 id, u16 x, u16 y
     static let keyReq: UInt8 = 6  // phone -> mac
     static let ping: UInt8 = 7    // both ways: i64 hostUs, echoed back unchanged
+    static let clip: UInt8 = 8    // both ways: UTF-8 text (clipboard), max 64 KB
 }
 
 extension Data {

@@ -1,6 +1,8 @@
 package app.folddisplay
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.graphics.Color
 import android.os.Bundle
 import android.view.MotionEvent
@@ -18,6 +20,13 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var hud: TextView
     private var client: Client? = null
     private var showHud = true
+    private var lastClip: String? = null
+    private val clipboard by lazy { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
+    // Phone copy -> Mac. Only fires while the app is in front (Android blocks background clipboard reads).
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
+        val t = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+        if (!t.isNullOrEmpty() && t != lastClip) { lastClip = t; client?.sendClip(t) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,7 +52,12 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         root.addView(surfaceView, FrameLayout.LayoutParams(-1, -1))
         root.addView(hud, FrameLayout.LayoutParams(-2, -2))
         setContentView(root)
+        // test aid: `--es cliptest TEXT` copies TEXT on the phone after 3 s (exercises phone -> Mac without a keyboard)
+        intent?.getStringExtra("cliptest")?.let { t -> root.postDelayed({ clipboard.setPrimaryClip(ClipData.newPlainText("test", t)) }, 3000) }
     }
+
+    override fun onStart() { super.onStart(); clipboard.addPrimaryClipChangedListener(clipListener) }
+    override fun onStop() { clipboard.removePrimaryClipChangedListener(clipListener); super.onStop() }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -60,7 +74,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         val c = client
         if (c != null) { c.updateScreen(width, height); return }
         val hz = display?.refreshRate?.toInt() ?: 60
-        client = Client(holder.surface, width, height, hz, intent?.getIntExtra("dec", 5) ?: 5, intent?.getIntExtra("panel", 0) ?: 0) { s -> runOnUiThread { hud.text = s } }.also { it.onGone = { runOnUiThread { finishAndRemoveTask() } } }.also { it.start() }
+        client = Client(holder.surface, width, height, hz, intent?.getIntExtra("dec", 5) ?: 5, intent?.getIntExtra("panel", 0) ?: 0) { s -> runOnUiThread { hud.text = s } }.also { it.onGone = { runOnUiThread { finishAndRemoveTask() } }; it.onClip = { t -> android.util.Log.i("FoldDisplay", "clip from Mac: ${t.length} chars"); runOnUiThread { lastClip = t; clipboard.setPrimaryClip(ClipData.newPlainText("Mac", t)) } } }.also { it.start() }
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {

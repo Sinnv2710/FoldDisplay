@@ -20,6 +20,7 @@ object Wire {
     const val TOUCH = 5   // phone -> mac: u8 action(0 down,1 move,2 up), u8 id, u16 x, u16 y (0..65535)
     const val KEYREQ = 6  // phone -> mac: empty
     const val PING = 7    // both ways: i64, echoed back unchanged
+    const val CLIP = 8    // both ways: UTF-8 clipboard text, max 64 KB
 }
 
 /**
@@ -39,6 +40,8 @@ class Client(
     @Volatile private var running = true
     /** Called once when the Mac connection is gone for good (cable out, host quit): the activity closes instead of showing a frozen picture. */
     @Volatile var onGone: () -> Unit = {}
+    /** Text copied on the Mac. */
+    @Volatile var onClip: (String) -> Unit = {}
     private val startedAt = SystemClock.elapsedRealtime()
     @Volatile private var connectedOnce = false
     @Volatile private var screenW = screenW
@@ -74,6 +77,12 @@ class Client(
         if (w == screenW && h == screenH) return
         screenW = w; screenH = h
         try { send(Wire.HELLO) { it.writeShort(w); it.writeShort(h); it.writeShort(hz) } } catch (_: Exception) {}
+    }
+
+    fun sendClip(text: String) {
+        val b = text.toByteArray(Charsets.UTF_8)
+        if (b.size > 64 * 1024) return
+        try { send(Wire.CLIP) { it.write(b) } } catch (_: Exception) {}
     }
 
     fun sendTouch(action: Int, id: Int, x: Int, y: Int) {
@@ -128,6 +137,7 @@ class Client(
                     feed(pts, flags and 1 != 0, n)
                 }
                 Wire.PING -> { val v = inp.readLong(); try { send(Wire.PING) { it.writeLong(v) } } catch (_: Exception) {} }
+                Wire.CLIP -> { val b = ByteArray(len); inp.readFully(b); onClip(String(b, Charsets.UTF_8)) }
                 else -> inp.skipBytes(len)
             }
             report()

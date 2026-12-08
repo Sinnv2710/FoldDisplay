@@ -15,6 +15,7 @@ final class Server {
     var onKeyRequest: (() -> Void)?
     var onAck: ((Int64) -> Void)?
     var onPong: ((Int64) -> Void)?
+    var onClip: ((String) -> Void)?
     var onTouch: ((UInt8, UInt8, UInt16, UInt16) -> Void)?
     private(set) var dropped = 0
     var hasClient: Bool { q.sync { conn != nil } }
@@ -87,6 +88,7 @@ final class Server {
                 onClient?(true, (Int(body.u16(0)), Int(body.u16(2)), Int(body.u16(4))))
             case Msg.ack where len >= 8: onAck?(body.i64(0))
             case Msg.touch where len >= 6: onTouch?(body[body.startIndex], body[body.startIndex + 1], body.u16(2), body.u16(4))
+            case Msg.clip: if let t = String(data: body, encoding: .utf8) { onClip?(t) }
             case Msg.keyReq: onKeyRequest?()
             case Msg.ping where len >= 8: onPong?(body.i64(0))
             default: break
@@ -110,6 +112,13 @@ final class Server {
             c.send(content: message(Msg.video, p), completion: .contentProcessed { [weak self] _ in
                 self?.q.async { self?.inflight -= 1 }
             })
+        }
+    }
+
+    func sendClip(_ text: String) {
+        q.async {
+            guard let c = self.conn, c.state == .ready else { return }
+            c.send(content: message(Msg.clip, Data(text.utf8)), completion: .contentProcessed { _ in })
         }
     }
 

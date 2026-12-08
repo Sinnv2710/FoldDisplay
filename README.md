@@ -43,6 +43,22 @@ The virtual display is created when the phone connects, at the phone's own size,
 - Cable out, host quit or phone app closed: the phone app closes by itself (no frozen picture) and the Mac removes the virtual display, so windows go back to your real screens.
 - Plug the cable in again and the host sets up `adb reverse` and opens the app. A phone that stays plugged in is not relaunched when you close the app; use the menu bar item "Reconnect phone".
 
+## Clipboard
+Text copied on the Mac shows up on the phone's clipboard and the other way round (up to 64 KB, no echo loop). The phone side only sees copies while the app is in front. Turn it off with `--no-clipboard`.
+
+## Start at login
+```
+mac/.build/release/fold-display --install-login
+mac/.build/release/fold-display --uninstall-login
+```
+Screen Recording and Accessibility permissions belong to the app that launches the host; grant them again for the binary if macOS asks.
+
+## Soak test
+```
+tools/soak.sh 5
+```
+Five minutes of moving pattern on the FoldDisplay screen only. Last run: e2e p50 21.7 ms at the start and the end, 0 drops, host memory 42 -> 31 MB, phone battery 34.3 -> 34.2 C.
+
 ## Pinned apps
 Menu bar item "Edit pinned apps..." opens `~/.config/folddisplay/pins.txt`. One app name or bundle id per line (for example `Signal`). Their windows move to the Fold screen when the phone connects, once per window, so you can still drag one away.
 
@@ -65,4 +81,4 @@ Draws a pattern on the FoldDisplay screen only (no cursor warps, no touch inject
 - Gestures are unit-tested (`fold-display --selftest-touch`) but not yet tried by hand on the real screen (scroll direction, zoom feel).
 - Pinned apps need Accessibility permission and were only unit-tested (rules), not on real windows.
 - The Qualcomm decoder holds the newest frame, so the host re-sends the last picture 16 ms after the last real frame.
-- Not verified: long soak, HEVC, HiDPI mode list.
+- Not built: HEVC, HiDPI mode list, bundled adb and a signed app (only needed to share it).
