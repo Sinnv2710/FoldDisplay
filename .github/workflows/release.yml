@@ -1,0 +1,64 @@
+name: release
+# Run by hand: Actions > release > Run workflow. Pick patch, minor or major, or type an exact version.
+# It bumps VERSION, builds both apps, commits the bump, tags vX.Y.Z and publishes a GitHub release.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: patch, minor, major, or an exact version like 1.2.3
+        default: patch
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - name: Next version
+        id: v
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          NEW="$(python3 -I tools/bump-version.py "$BUMP")"
+          if git rev-parse "v$NEW" >/dev/null 2>&1; then echo "tag v$NEW already exists"; exit 1; fi
+          echo "$NEW" > VERSION
+          echo "version=$NEW" >> "$GITHUB_OUTPUT"
+          echo "Releasing $NEW"
+      - name: Self-test
+        run: |
+          (cd mac && swift build -c release)
+          mac/.build/release/fold-display --selftest-touch
+      - name: Build both apps
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          tools/make-app.sh
+      - name: Package
+        run: |
+          V="${{ steps.v.outputs.version }}"
+          mkdir -p out
+          ditto -c -k --keepParent dist/FoldDisplay.app "out/FoldDisplay-mac-v$V.zip"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "out/FoldDisplay-phone-v$V.apk"
+          (cd out && shasum -a 256 * > SHA256SUMS.txt)
+      - name: Commit the bump, tag, publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${{ steps.v.outputs.version }}"
+          git config user.name "github-actions"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add VERSION
+          git commit -m "Release v$V"
+          git tag "v$V"
+          git push origin HEAD:main "v$V"
+          PREV="$(git describe --tags --abbrev=0 "v$V^" 2>/dev/null || true)"
+          NOTES="$(git log ${PREV:+$PREV..}"v$V^" --pretty='- %s' | head -40)"
+          gh release create "v$V" out/* --title "FoldDisplay v$V" --notes "$NOTES
+
+          Install: unzip the Mac app, move it to Applications, right-click and Open once (not notarized). The phone app is inside it and is installed on the first plug-in; the APK is also attached.
+          Not signed with an Apple Developer ID. Check files against SHA256SUMS.txt."

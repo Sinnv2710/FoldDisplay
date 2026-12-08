@@ -1,0 +1,25 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - name: Mac host builds
+        run: cd mac && swift build -c release
+      - name: Gesture, pin and clipboard self-test (no screen needed)
+        run: mac/.build/release/fold-display --selftest-touch
+      - name: Phone app builds
+        run: cd android && sh ./gradlew :app:assembleDebug -q
+      - name: Release bundle builds (Mac app with the phone app and adb inside)
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          tools/make-app.sh
+          test -f dist/FoldDisplay.app/Contents/Resources/FoldDisplay.apk
+          codesign -v dist/FoldDisplay.app

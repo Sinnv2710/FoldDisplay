@@ -3,6 +3,7 @@
 # usage: tools/make-app.sh   (then: open dist/FoldDisplay.app, or drag it to /Applications)
 set -e
 H="$(cd "$(dirname "$0")/.." && pwd)"; A="$H/dist/FoldDisplay.app"
+VERSION="$(tr -d ' \n' < "$H/VERSION")"
 ADB="$(readlink -f "$(command -v adb || echo /opt/homebrew/bin/adb)")"   # Google's adb, bundled so a Mac without Android tools works
 (cd "$H/mac" && swift build -c release 2>&1 | tail -1)
 
@@ -14,7 +15,7 @@ build_app() {
   cp "$H/assets/AppIcon.icns" "$A/Contents/Resources/AppIcon.icns"
   [ -x "$ADB" ] && cp "$ADB" "$A/Contents/Resources/adb"
   [ "$2" = apk ] && cp "$H/android/app/build/outputs/apk/debug/app-debug.apk" "$A/Contents/Resources/FoldDisplay.apk"
-  cat > "$A/Contents/Info.plist" <<'PL'
+  cat > "$A/Contents/Info.plist" <<PL
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -24,7 +25,8 @@ build_app() {
 <key>CFBundleExecutable</key><string>fold-display</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1</string>
+<key>CFBundleShortVersionString</key><string>$VERSION</string>
+<key>CFBundleVersion</key><string>$VERSION</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>

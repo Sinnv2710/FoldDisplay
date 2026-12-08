@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// One version for both apps: the VERSION file at the repo root (bumped by the release workflow).
+val appVersion = rootProject.file("../VERSION").readText().trim()
+val (vMajor, vMinor, vPatch) = appVersion.split(".").map { it.toInt() }
+
 android {
     namespace = "app.folddisplay"
     compileSdk = 36
@@ -11,8 +15,8 @@ android {
         applicationId = "app.folddisplay"
         minSdk = 30
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = vMajor * 10000 + vMinor * 100 + vPatch
+        versionName = appVersion
         ndk { abiFilters += "arm64-v8a" }
     }
     buildTypes {
