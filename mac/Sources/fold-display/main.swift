@@ -54,6 +54,12 @@ actor Controller {
         await teardown()
     }
 
+    /// Stops and releases the running pipeline (and with it its virtual display).
+    private func dropLive() async {
+        liveLock.lock(); var old = live; live = nil; liveLock.unlock()
+        if let o = old { await o.stop(); old = nil; try? await Task.sleep(nanoseconds: 800_000_000) }   // let macOS drop the display
+    }
+
     private func teardown() async {
         liveLock.lock(); let old = live; live = nil; liveLock.unlock()
         current = nil
@@ -75,13 +81,20 @@ actor Controller {
     }
 
     private func rebuild(_ w: Int, _ h: Int, _ fps: Int) async -> Bool {
-        liveLock.lock(); let old = live; live = nil; liveLock.unlock()
-        if let old = old { await old.stop(); try? await Task.sleep(nanoseconds: 600_000_000) }   // let macOS drop the old display
+        // Stop the old pipeline and let go of it before creating the next one: while it is alive its virtual display
+        // still exists and macOS refuses a second display with the same identity.
+        await dropLive()
+        var made: Pipeline?
+        for attempt in 1...4 {
+            made = Pipeline(width: w, height: h, fps: fps, bitrate: (mbpsFlag ?? displayPrefs.mbps) * 1_000_000, hevc: displayPrefs.hevc,
+                            onCapture: { stats.capture() },
+                            onEncoded: { data, key, us, ms in stats.encode(bytes: data.count, ms: ms); dumpFile?.write(data); server.sendVideo(data, key: key, captureUs: us) })
+            if made != nil { break }
+            log("could not create the pipeline at \(w)x\(h) (attempt \(attempt))")
+            try? await Task.sleep(nanoseconds: 700_000_000)
+        }
+        guard let p = made else { return false }
         let hevc = displayPrefs.hevc, bitrate = (mbpsFlag ?? displayPrefs.mbps) * 1_000_000
-        guard let p = Pipeline(width: w, height: h, fps: fps, bitrate: bitrate, hevc: hevc,
-                               onCapture: { stats.capture() },
-                               onEncoded: { data, key, us, ms in stats.encode(bytes: data.count, ms: ms); dumpFile?.write(data); server.sendVideo(data, key: key, captureUs: us) })
-        else { log("could not create the pipeline at \(w)x\(h)"); return false }
         do { try await p.start() } catch { log("capture failed: \(error)"); await p.stop(); return false }
         liveLock.lock(); live = p; liveLock.unlock()
         server.setConfig(width: w, height: h, fps: fps, hevc: hevc)
@@ -173,6 +186,17 @@ if flags.contains("--wiggle") {   // test aid: keep the screen changing by movin
     }
 }
 
+if let t = ProcessInfo.processInfo.environment["FD_TEST_SWITCH"] {   // "scale=75@10,hz=120@20": change menu options while streaming, like clicks in the popover
+    for step in t.split(separator: ",") {
+        let kv = step.split(separator: "@"); guard kv.count == 2, let at = Double(kv[1]) else { continue }
+        let nv = kv[0].split(separator: "="); guard nv.count == 2, let v = Int(nv[1]) else { continue }
+        DispatchQueue.main.asyncAfter(deadline: .now() + at) {
+            log("test: menu choice \(kv[0])")
+            if nv[0] == "scale" { displayPrefs.scale = v } else if nv[0] == "hz" { displayPrefs.hz = v } else if nv[0] == "mbps" { displayPrefs.mbps = v }
+            if streaming && phoneSize.0 > 0 { applyDisplay() }
+        }
+    }
+}
 let pins = Pins()
 PinRules.ensureFile()
 let pinTimer = DispatchSource.makeTimerSource(queue: .global())
