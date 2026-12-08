@@ -30,7 +30,9 @@ for i in $(seq 1 10); do [ "$(open_n)" = 0 ] && break; sleep 1; done
 wait 2>/dev/null
 python3 -I - "$L" "$H/.scratch/e2e-phone.png" "$H/.scratch/e2e-flags" <<'PY'
 import re,sys
-rows=[l for l in open(sys.argv[1]) if 'e2e p50' in l]
+lines=open(sys.argv[1]).read().split('\n')
+cut=next((i for i,l in enumerate(lines) if 'virtual display removed' in l),len(lines))   # the test itself kills the phone app after this point
+rows=[l for l in lines[:cut] if 'e2e p50' in l]
 def f(l,k): return float(re.search(k,l).group(1))
 anim=[l for l in rows if f(l,r'cap +(\d+) fps')>=40]
 ok=True
