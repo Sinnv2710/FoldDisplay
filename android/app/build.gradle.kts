@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "app.folddisplay"
     compileSdk = 36
+    androidResources { noCompress += "zip" }   // the Mac app zip must stay stored so it can be opened as a file descriptor
     defaultConfig {
         applicationId = "app.folddisplay"
         minSdk = 30

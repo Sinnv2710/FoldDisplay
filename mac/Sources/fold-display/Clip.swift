@@ -64,6 +64,9 @@ enum LoginItem {
         <key>ProgramArguments</key><array><string>\(bin)</string></array>
         <key>RunAtLoad</key><true/>
         <key>ProcessType</key><string>Interactive</string>
+        <key>LaunchEvents</key><dict><key>com.apple.iokit.matching</key><dict>
+        <key>phone-plugged-in</key><dict><key>IOProviderClass</key><string>IOUSBHostDevice</string><key>idVendor</key><integer>1256</integer><key>IOMatchLaunchStream</key><true/></dict>
+        </dict></dict>
         </dict></plist>
         """
         try? FileManager.default.createDirectory(atPath: (plist as NSString).deletingLastPathComponent, withIntermediateDirectories: true)

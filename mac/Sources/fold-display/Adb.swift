@@ -10,7 +10,9 @@ final class Adb {
 
     init(serial: String?, port: UInt16, hud: Bool, launchOnPlug: Bool) {
         self.serial = serial; self.port = port; self.hud = hud; self.launchOnPlug = launchOnPlug
-        let candidates = ["/opt/homebrew/bin/adb", "/usr/local/bin/adb", NSHomeDirectory() + "/Library/Android/sdk/platform-tools/adb"]
+        // The adb inside the app (so a Mac without Android tools works), then the usual install places.
+        let bundled = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/adb").path
+        let candidates = [bundled, "/opt/homebrew/bin/adb", "/usr/local/bin/adb", NSHomeDirectory() + "/Library/Android/sdk/platform-tools/adb"]
         path = candidates.first { FileManager.default.isExecutableFile(atPath: $0) } ?? "adb"
     }
 
@@ -27,11 +29,13 @@ final class Adb {
         return (p.terminationStatus, out)
     }
 
+    /// What the menu bar shows about the cable: "" nothing plugged in, "unauthorized" (accept the prompt on the phone), "offline", or "ready".
+    private(set) var cable = ""
+
     func devices() -> [String] {
-        run(["devices"]).1.split(separator: "\n").dropFirst().compactMap { l in
-            let f = l.split(whereSeparator: { $0 == "\t" || $0 == " " })
-            return f.count >= 2 && f[1] == "device" ? String(f[0]) : nil
-        }
+        let out = run(["devices"]).1.split(separator: "\n").dropFirst().map { $0.split(whereSeparator: { $0 == "\t" || $0 == " " }) }.filter { $0.count >= 2 }
+        cable = out.contains { $0[1] == "device" } ? "ready" : (out.first.map { String($0[1]) } ?? "")
+        return out.compactMap { $0[1] == "device" ? String($0[0]) : nil }
     }
 
     private var seen = Set<String>()

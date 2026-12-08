@@ -25,8 +25,17 @@ final class MenuBar: NSObject, NSPopoverDelegate {
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
     }
 
+    private var lastCable = ""
     private func refresh() {
         model.refresh()
+        // A phone was just plugged in and has not connected by itself: show the popover so the next step is visible.
+        if lastCable == "" && model.cableState != "" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+                guard let self = self, !self.model.connected, self.model.cableState != "", !self.popover.isShown else { return }
+                self.toggle()
+            }
+        }
+        lastCable = model.cableState
         item.button?.image = MenuBar.glyph(active: model.streaming)
         item.button?.toolTip = model.streaming ? "FoldDisplay: streaming to \(model.phone)" : "FoldDisplay"
     }

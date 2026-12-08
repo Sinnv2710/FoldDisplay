@@ -3,6 +3,7 @@ package app.folddisplay
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
@@ -57,7 +58,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
 
         startPanel = StartPanel(this, onConnect = {
             connecting = true; startPanel.render(1, client?.macName.orEmpty(), true); client?.requestStream()
-        }, onClose = { finishAndRemoveTask() })
+        }, onClose = { finishAndRemoveTask() }, onShare = { shareMacApp() })
         root.addView(startPanel, FrameLayout.LayoutParams(-1, -1))
 
         // Thin grab handle at the top while streaming; tap it for the control sheet.
@@ -79,12 +80,28 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
 
         setContentView(root)
         startPanel.render(0, "", false)
+        root.postDelayed({ if (client?.phase == 0 || client == null) { searchSlow = true; startPanel.render(0, "", false, slow = true) } }, 10_000)
         // test aid: `--es cliptest TEXT` copies TEXT on the phone after 3 s (exercises phone -> Mac without a keyboard)
         intent?.getStringExtra("cliptest")?.let { t -> root.postDelayed({ clipboard.setPrimaryClip(ClipData.newPlainText("test", t)) }, 3000) }
         rootRef = root
     }
 
     private var rootRef: FrameLayout? = null
+    private var searchSlow = false
+
+    /// Send the bundled Mac app (a zip) through the share sheet: Quick Share, Drive, mail, anything the Mac can reach.
+    private fun shareMacApp() {
+        try {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/zip"
+                putExtra(Intent.EXTRA_STREAM, android.net.Uri.parse("content://app.folddisplay.share/FoldDisplay-mac.zip"))
+                putExtra(Intent.EXTRA_SUBJECT, "FoldDisplay for Mac")
+                putExtra(Intent.EXTRA_TEXT, "Unzip, move FoldDisplay to Applications, right-click and Open once, then plug the phone in.")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "Send the Mac app to").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        } catch (e: Exception) { android.widget.Toast.makeText(this, "Could not share: ${e.message}", android.widget.Toast.LENGTH_LONG).show() }
+    }
 
     private fun toggleSheet() {
         if (sheet.visibility == View.VISIBLE) { sheet.visibility = View.GONE; return }
@@ -104,7 +121,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         startPanel.visibility = if (p == 2) View.GONE else View.VISIBLE
         handle.visibility = if (p == 2 && showHandle) View.VISIBLE else View.GONE
         if (p != 2) { sheet.visibility = View.GONE; coach?.let { rootRef?.removeView(it); coach = null } }
-        if (p == 0) { connecting = false; startPanel.render(0, "", false) }
+        if (p == 0) { connecting = false; startPanel.render(0, "", false, slow = searchSlow) }
         if (p == 1) { connecting = false; startPanel.render(1, c?.macName.orEmpty(), false) }
         if (p == 2) maybeShowCoach()
     }

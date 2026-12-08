@@ -140,7 +140,7 @@ class RingView(c: Context) : LoopView(c, 900) {
 }
 
 /** The start screen: what the phone sees and the one thing to press. */
-class StartPanel(c: Context, private val onConnect: () -> Unit, private val onClose: () -> Unit) : FrameLayout(c) {
+class StartPanel(c: Context, private val onConnect: () -> Unit, private val onClose: () -> Unit, private val onShare: () -> Unit = {}) : FrameLayout(c) {
     private val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
 
     init {
@@ -159,11 +159,24 @@ class StartPanel(c: Context, private val onConnect: () -> Unit, private val onCl
     }
 
     /** phase 0 = looking, 1 = found. `connecting` after the button was pressed. */
-    fun render(phase: Int, mac: String, connecting: Boolean, error: String = "") {
+    fun render(phase: Int, mac: String, connecting: Boolean, error: String = "", slow: Boolean = false) {
         val c = context
         col.removeAllViews()
         fun add(v: View, topDp: Float = 0f) { col.addView(v, LinearLayout.LayoutParams(-2, -2).apply { topMargin = Ui.dpi(c, topDp); gravity = Gravity.CENTER_HORIZONTAL }) }
-        if (phase == 0) {
+        if (phase == 0 && slow) {   // searched for a while: probably no FoldDisplay on the Mac yet
+            add(RadarView(c))
+            add(Ui.kicker(c, "Still looking"), 4f)
+            add(Ui.title(c, "No Mac found yet"), 8f)
+            add(LinearLayout(c).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(step(1, "Put FoldDisplay on the Mac (button below)"))
+                addView(step(2, "Open it there and allow the two permissions"))
+                addView(step(3, "Allow USB debugging here when asked"))
+            }, 16f)
+            add(Ui.button(c, "Send the Mac app", "primary", onShare), 20f)
+            add(Ui.sub(c, "No USB debugging prompt? Settings, About phone, tap Build number 7 times, then Developer options, USB debugging."), 14f)
+            add(Ui.button(c, "Close", "quiet", onClose), 10f)
+        } else if (phase == 0) {
             add(RadarView(c))
             add(Ui.kicker(c, "Looking"), 4f)
             add(Ui.title(c, "Looking for your Mac"), 8f)

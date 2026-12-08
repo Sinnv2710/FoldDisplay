@@ -10,6 +10,10 @@
         android:allowBackup="false"
         android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        <provider
+            android:name=".MacAppProvider"
+            android:authorities="app.folddisplay.share"
+            android:exported="true" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

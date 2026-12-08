@@ -27,6 +27,8 @@ final class AppModel: ObservableObject {
     var state: () -> (connected: Bool, phone: String, streaming: Bool, size: String) = { (false, "", false, "") }
     var snapshot: () -> (fps: Int, e2e: Double, history: [Double]) = { (0, 0, []) }
     var openOnPhone: () -> Void = {}
+    var cable: () -> String = { "" }
+    @Published var cableState = ""
     var displayInfo: () -> (hz: Int, scale: Int, hzChoices: [Int], sizes: [(Int, String)]) = { (60, 100, [30, 60], []) }
     var chooseDisplay: (Int?, Int?) -> Void = { _, _ in }
     var quit: () -> Void = {}
@@ -34,7 +36,7 @@ final class AppModel: ObservableObject {
     func refresh() {
         let s = state(); connected = s.connected; phone = s.phone; streaming = s.streaming; size = s.size
         let m = snapshot(); fps = m.fps; e2e = m.e2e; history = m.history
-        let d = displayInfo(); mbps = displayPrefs.mbps; hz = d.hz; scale = d.scale; hzChoices = d.hzChoices; sizes = d.sizes
+        cableState = cable(); let d = displayInfo(); mbps = displayPrefs.mbps; hz = d.hz; scale = d.scale; hzChoices = d.hzChoices; sizes = d.sizes
         screenOK = Permissions.screen; axOK = Permissions.accessibility; restartNeeded = Permissions.needsRestart
         clipboard = Settings.shared.clipboard; touch = Settings.shared.touch; login = LoginItem.isInstalled; pins = PinRules.current()
     }
@@ -176,8 +178,11 @@ struct PopoverView: View {
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color.card))
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("No phone yet").font(.system(size: 13, weight: .medium))
-                    Text("Plug in the Fold, open FoldDisplay on it and press Connect display. Or use Open on phone below.").font(.system(size: 11)).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(m.cableState == "" ? "No phone yet" : (m.cableState == "ready" ? "Phone plugged in" : "Phone plugged in, but not allowed")).font(.system(size: 13, weight: .medium))
+                    Text(m.cableState == "unauthorized" ? "Look at the phone: tap Allow on the \"Allow USB debugging?\" prompt (tick Always allow)."
+                         : (m.cableState == "offline" ? "The phone is not answering. Unplug it, plug it in again and unlock it."
+                         : (m.cableState == "ready" ? "Open FoldDisplay on the phone and press Connect display, or use Open on phone below."
+                         : "Plug in the Fold with the cable. If it never shows up, turn on USB debugging on the phone: Settings, About phone, tap Build number 7 times, then Developer options, USB debugging."))).font(.system(size: 11)).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(10).frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color.card))

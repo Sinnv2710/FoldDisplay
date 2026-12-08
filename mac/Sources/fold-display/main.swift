@@ -231,11 +231,15 @@ if let s = runSeconds { DispatchQueue.main.asyncAfter(deadline: .now() + s) { sh
 
 log("listening on 127.0.0.1:\(port); the display appears when the phone connects (adb reverse + app launch are automatic)")
 if flags.contains("--no-menu") { RunLoop.main.run() }
+// First run: start at login, and (from the next login) when the phone is plugged in, even if the app was quit.
+if Settings.shared.get("needsSetup") { _ = LoginItem.install(activate: false); Settings.shared.set("needsSetup", false) }
+else if LoginItem.isInstalled { _ = LoginItem.install(activate: false) }   // keeps the path right if the app was moved
 let model = MainActor.assumeIsolated { AppModel() }
 MainActor.assumeIsolated {
     model.state = { (server.hasClient, phoneName, streaming, currentPipeline().map { "\($0.width)x\($0.height)@\($0.fps)" } ?? "starting") }
     model.snapshot = { stats.snapshot() }
     model.openOnPhone = { adb.launch() }
+    model.cable = { adb.cable }
     model.displayInfo = { (displayPrefs.hz, displayPrefs.scale, DisplayPrefs.hzChoices(maxHz: phoneHz), DisplayPrefs.scales.map { ($0, displayPrefs.label(native: phoneSize, scale: $0)) }) }
     model.chooseDisplay = { hz, scale in
         if let hz = hz { displayPrefs.hz = hz }

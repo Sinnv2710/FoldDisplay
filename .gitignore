@@ -7,3 +7,4 @@ local.properties
 DerivedData/
 .scratch/
 dist/
+android/app/src/main/assets/FoldDisplay-mac.zip
