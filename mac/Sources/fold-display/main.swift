@@ -1,0 +1,131 @@
+// fold-display: use a Galaxy Z Fold as a wired second display for this Mac.
+// The virtual display is created when the phone connects, at the phone's own screen size.
+// usage: fold-display [--fps 60] [--mbps 25] [--port 27183] [--width W --height H] [--serial ID]
+//                     [--no-adb] [--no-hud] [--no-touch] [--wiggle] [--seconds N]
+import Foundation
+import CoreMedia
+import CoreVideo
+
+var opts: [String: String] = [:]
+var flags = Set<String>()
+do {
+    let a = Array(CommandLine.arguments.dropFirst()); var i = 0
+    while i < a.count {
+        let k = a[i]
+        if k.hasPrefix("--"), i + 1 < a.count, !a[i + 1].hasPrefix("--") { opts[k] = a[i + 1]; i += 2 } else { flags.insert(k); i += 1 }
+    }
+}
+let fps = Int(opts["--fps"] ?? "") ?? 60
+let bitrate = (Int(opts["--mbps"] ?? "") ?? 25) * 1_000_000
+let port = UInt16(opts["--port"] ?? "") ?? 27183
+let fixedSize: (Int, Int)? = { if let w = Int(opts["--width"] ?? ""), let h = Int(opts["--height"] ?? "") { return (w, h) }; return nil }()
+let runSeconds = Double(opts["--seconds"] ?? "")
+
+let stats = Stats()
+let dumpFile: FileHandle? = {   // --dump FILE: keep the exact stream sent to the phone, for offline analysis
+    guard let p = opts["--dump"] else { return nil }
+    FileManager.default.createFile(atPath: p, contents: nil); return FileHandle(forWritingAtPath: p)
+}()
+let server: Server
+do { server = try Server(port: port) } catch { log("cannot listen on \(port): \(error)"); exit(1) }
+
+let liveLock = NSLock()
+var live: Pipeline?
+func currentPipeline() -> Pipeline? { liveLock.lock(); defer { liveLock.unlock() }; return live }
+
+/// Serialises pipeline rebuilds; the newest requested size wins.
+actor Controller {
+    private var busy = false
+    private var wanted: (Int, Int)?
+    private var current: (Int, Int)?
+
+    func want(_ w: Int, _ h: Int) async {
+        wanted = (w, h)
+        if busy { return }
+        busy = true
+        while let (ww, hh) = wanted {
+            wanted = nil
+            if let c = current, c == (ww, hh) { currentPipeline()?.forceKey(); continue }
+            current = await rebuild(ww, hh) ? (ww, hh) : nil
+        }
+        busy = false
+    }
+
+    private func rebuild(_ w: Int, _ h: Int) async -> Bool {
+        liveLock.lock(); let old = live; live = nil; liveLock.unlock()
+        if let old = old { await old.stop(); try? await Task.sleep(nanoseconds: 600_000_000) }   // let macOS drop the old display
+        guard let p = Pipeline(width: w, height: h, fps: fps, bitrate: bitrate,
+                               onCapture: { stats.capture() },
+                               onEncoded: { data, key, us, ms in stats.encode(bytes: data.count, ms: ms); dumpFile?.write(data); server.sendVideo(data, key: key, captureUs: us) })
+        else { log("could not create the pipeline at \(w)x\(h)"); return false }
+        do { try await p.start() } catch { log("capture failed: \(error)"); await p.stop(); return false }
+        liveLock.lock(); live = p; liveLock.unlock()
+        server.setConfig(width: w, height: h, fps: fps)
+        log("streaming \(w)x\(h)@\(fps): virtual display \(p.vd.id) bounds \(p.vd.bounds)")
+        return true
+    }
+}
+let controller = Controller()
+
+server.onClient = { up, hello in
+    guard up, let h = hello else { log("phone disconnected (the virtual display stays)"); return }
+    log("phone connected: screen \(h.w)x\(h.h) @\(h.hz) Hz")
+    let (w, hh) = fixedSize ?? (h.w & ~1, h.h & ~1)
+    Task { await controller.want(w, hh) }
+}
+server.onKeyRequest = { currentPipeline()?.forceKey() }
+server.onAck = { us in stats.ack(ms: Double(hostUs() - us) / 1000) }
+server.onPong = { us in stats.pong(ms: Double(hostUs() - us) / 1000) }
+if !flags.contains("--no-touch") { server.onTouch = { a, _, x, y in currentPipeline()?.input.touch(action: a, x: x, y: y) } }
+server.start()
+
+let adb = Adb(serial: opts["--serial"], port: port, hud: !flags.contains("--no-hud"))
+if !flags.contains("--no-adb") {
+    Thread.detachNewThread {
+        while true {
+            if !server.hasClient { adb.ensureConnected() }
+            Thread.sleep(forTimeInterval: 4)
+        }
+    }
+}
+
+if flags.contains("--wiggle") {   // test aid: keep the screen changing by moving the cursor on the virtual display
+    Thread.detachNewThread {
+        let t0 = Date()
+        while true {
+            if let vd = currentPipeline()?.vd {
+                let b = vd.bounds, a = Date().timeIntervalSince(t0) * 3
+                CGWarpMouseCursorPosition(CGPoint(x: b.midX + cos(a) * b.width * 0.3, y: b.midY + sin(a) * b.height * 0.3))
+            }
+            Thread.sleep(forTimeInterval: 0.008)
+        }
+    }
+}
+
+let pinger = DispatchSource.makeTimerSource(queue: .global())
+pinger.schedule(deadline: .now() + 1, repeating: 0.1)
+pinger.setEventHandler { server.sendPing() }
+pinger.resume()
+
+let ticker = DispatchSource.makeTimerSource(queue: .global())
+ticker.schedule(deadline: .now() + 1, repeating: 1)
+ticker.setEventHandler {
+    let p = currentPipeline()
+    log(stats.line(dropped: server.dropped, client: server.hasClient, size: p.map { "\($0.width)x\($0.height)" } ?? "no display"))
+}
+ticker.resume()
+
+func shutdown() {
+    log("shutting down")
+    if !flags.contains("--no-adb") { adb.cleanup() }
+    server.stop()
+    exit(0)   // the virtual display disappears with the process
+}
+signal(SIGINT, SIG_IGN); signal(SIGTERM, SIG_IGN)
+let sigs = [SIGINT, SIGTERM].map { s -> DispatchSourceSignal in
+    let src = DispatchSource.makeSignalSource(signal: s, queue: .main); src.setEventHandler { shutdown() }; src.resume(); return src
+}
+if let s = runSeconds { DispatchQueue.main.asyncAfter(deadline: .now() + s) { shutdown() } }
+
+log("listening on 127.0.0.1:\(port); the display appears when the phone connects (adb reverse + app launch are automatic)")
+RunLoop.main.run()

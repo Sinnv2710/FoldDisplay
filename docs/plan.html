@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FoldDisplay · research and implementation plan</title>
+<style>
+  body{font:15px/1.5 -apple-system,system-ui,sans-serif;max-width:920px;margin:32px auto;padding:0 20px;color:#1d1d1f}
+  h1{font-size:26px;margin-bottom:4px} h2{margin-top:36px;border-bottom:1px solid #ddd;padding-bottom:6px}
+  .sub{color:#666;margin-top:0}
+  table{border-collapse:collapse;width:100%;margin:12px 0} th,td{border:1px solid #ddd;padding:7px 10px;text-align:left;vertical-align:top}
+  th{background:#f5f5f7}
+  code,pre{background:#f5f5f7;border-radius:5px;font:13px ui-monospace,Menlo,monospace} code{padding:1px 5px} pre{padding:12px;overflow:auto}
+  .bar{display:inline-block;height:12px;background:#0a84ff;border-radius:3px;vertical-align:middle}
+  .ok{color:#1a7f37;font-weight:600} .risk{color:#b35900;font-weight:600}
+  .box{background:#f5f9ff;border-left:4px solid #0a84ff;padding:10px 14px;margin:14px 0}
+</style>
+</head>
+<body>
+<h1>FoldDisplay</h1>
+<p class="sub">Use a Galaxy Z Fold as a wired, low-latency second display for a Mac. Draft 2026-12-07.</p>
+
+<div class="box"><b>Goal.</b> Mac sees the Fold as a normal extra monitor over one USB-C cable. Target glass-to-glass latency under 40 ms at 60 Hz, then 120 Hz.</div>
+
+<h2>1 · What the research found on this machine</h2>
+<table>
+<tr><th>Question</th><th>Finding</th><th>Meaning</th></tr>
+<tr><td>Can the Mac create a virtual monitor?</td><td class="ok"><code>CGVirtualDisplay</code>, <code>…Descriptor</code>, <code>…Settings</code>, <code>…Mode</code> all exist on macOS 27.2.1 (probe: <code>spikes/probe-virtual-display.swift</code>).</td><td>A real extra display that shows up in System Settings → Displays. The API is private, so it can break on a macOS update.</td></tr>
+<tr><td>What is the Fold?</td><td>SM-F966U1, Android 17 (SDK 37), Snapdragon 8 Elite (SM8750). Inner screen 1968×2184, 120 Hz, density 360 (override).</td><td>The virtual display is created at the Fold's own aspect (about 0.9:1), so nothing is stretched.</td></tr>
+<tr><td>Can the Fold decode fast enough?</td><td class="ok">Hardware H.264 decoders <code>c2.qti.avc.decoder.low_latency</code> and <code>OMX.qcom.video.decoder.avc.low_latency</code> are present.</td><td>H.264 with <code>KEY_LOW_LATENCY</code> is the safe first codec. HEVC is a later option.</td></tr>
+<tr><td>Is there a wired pipe?</td><td class="ok">adb sees the phone over USB (<code>usb:2-1</code>). <code>adb reverse</code> tunnels TCP over the cable.</td><td>No Wi-Fi, no extra driver. Throughput is far above the 20-40 Mbps the video needs.</td></tr>
+<tr><td>Is there a baseline to compare?</td><td><code>scrcpy 5.0.1</code> is installed.</td><td>It mirrors the other way (phone to Mac). Use it to sanity-check the USB tunnel, not as the product.</td></tr>
+<tr><td>Does the Fold accept video over USB-C?</td><td class="risk">No. The port does not take DisplayPort input.</td><td>The picture has to be encoded and sent as data. Some latency cannot be removed.</td></tr>
+</table>
+
+<h2>1b · Internet research (2026-12-07) and what we change</h2>
+<table>
+<tr><th>Area</th><th>Finding (source)</th><th>Change to the plan</th></tr>
+<tr><td>Encoder latency</td>
+<td>VideoToolbox low-latency mode removes the reorder buffer (3-5 frames of delay) and adapts the bitrate fast. Apple quotes about 100 ms less at 720p30 than the default mode. It is always hardware and compresses slightly worse. Extra profiles: Constrained Baseline and Constrained High.
+<br><small>developer.apple.com/documentation/videotoolbox/encoding-video-for-low-latency-conferencing · WWDC21 session 10158</small></td>
+<td>Already on in the spike (<code>EnableLowLatencyRateControl</code>). In P2 test Constrained High vs High, and low-latency HEVC if this macOS allows it.</td></tr>
+<tr><td>Capture latency</td>
+<td>ScreenCaptureKit holds a frame for about one vsync before delivering it. A Stack Overflow thread measured a steady 16 ms or more at 60 fps and had no fix. A shallow <code>queueDepth</code> and a background handler queue are the only knobs.
+<br><small>stackoverflow.com/questions/79718758 · developer.apple.com/documentation/screencapturekit/scstreamconfiguration/queuedepth</small></td>
+<td>Run the virtual display at 120 Hz when the Fold is at 120 Hz: one frame is then 8 ms, not 16 ms. Measure capture delay separately from encode delay in P2.</td></tr>
+<tr><td>Decoder latency</td>
+<td>Android 11+ has a low-latency decode mode (<code>KEY_LOW_LATENCY</code>). The decoder then returns frames as soon as possible and stays awake, but the SoC vendor has to support it. Moonlight issues show decode time varies a lot by chip: 30 ms on Dimensity 9000, 3 ms on other chips, 5 ms with Parsec on the same phone.
+<br><small>source.android.com/docs/core/media/low-latency-media · github.com/moonlight-stream/moonlight-android/issues/1241</small></td>
+<td>The Fold has <code>c2.qti.avc.decoder.low_latency</code>, so expect 3-8 ms. Measure it in P0c. A decoder can also hold frames back when the stream has no reorder hint (stackoverflow.com/questions/53605411): if that happens, add the hint to the SPS.</td></tr>
+<tr><td>Resolution and sharpness</td>
+<td>macOS only builds Retina (HiDPI) modes when it gets a rich mode list whose top mode equals the maximum size. A single declared mode stays 1x. <code>vdscreen</code> and <code>hidpi-mirror</code> both solve this with a preset list and a logical size.
+<br><small>github.com/pasky/hidpi-mirror · github.com/lyonDan/vdscreen</small></td>
+<td>Add a mode list to the virtual display and let the user pick the logical size (for example 984×1092 or 1312×1456 points). Capture always stays at the Fold's 1968×2184 pixels.</td></tr>
+<tr><td>Prior art</td>
+<td><code>heeh02/superconnect</code> uses the same pipeline for a Huawei tablet (CGVirtualDisplay → ScreenCaptureKit → VideoToolbox → tablet decoder over adb/hdc, with touch and pen). Free tier supports USB and Wi-Fi. <code>KhaosT/CGVirtualDisplay</code> holds the private header.
+<br><small>github.com/heeh02/superconnect · github.com/KhaosT/CGVirtualDisplay</small></td>
+<td>The architecture is proven. Check each repo's license before reading its code, and write our own.</td></tr>
+<tr><td>Commercial apps</td>
+<td>Duet Display users report about 15 fps at native iPad resolution and 30-35 fps at a lower one over a cable, and latency even at 120 Hz. This is anecdotal (reddit.com/r/duetdisplay/comments/t1lell).</td>
+<td>A tuned open pipeline at native resolution is realistic to beat them. Keep them only as a comparison.</td></tr>
+</table>
+
+<h3>First measurements (spike-capture, this Mac, 6 s run)</h3>
+<table>
+<tr><th>Item</th><th>Result</th></tr>
+<tr><td>Virtual display</td><td class="ok">Created, id 4. <code>CGDisplayBounds</code> = 984×1092 points for 1968×2184 pixels, so macOS made it a 2x (Retina) display even with <code>hiDPI = 0</code>.</td></tr>
+<tr><td>Capture rate</td><td class="ok">354 frames in 6 s (59 fps) at 1968×2184, driven by a moving cursor.</td></tr>
+<tr><td>Capture to encoded</td><td class="risk">11.6 ms average. This is above the 6 ms encode estimate and still includes SCK hand-off time. P2 splits it up.</td></tr>
+<tr><td>Bitrate</td><td>3.6 Mbps on a nearly static screen. Real content needs a test.</td></tr>
+<tr><td>Output</td><td><code>.scratch/out.h264</code> (2.7 MB, 3 key frames), ready for the Android decode spike.</td></tr>
+</table>
+
+<h2>2 · Architecture</h2>
+<pre>Mac (Swift, menu bar app)                                   Fold (Kotlin app)
+┌─────────────────────────────────────────────┐             ┌──────────────────────────────┐
+│ CGVirtualDisplay  (1968x2184, 60/120 Hz)    │             │ TCP client  (adb reverse)    │
+│        ↓ windows live on this display       │   USB-C     │        ↓ length-prefixed     │
+│ ScreenCaptureKit  (queueDepth 3, cursor on) │  ───────▶   │ MediaCodec H.264 low-latency │
+│        ↓ CVPixelBuffer                      │   adb       │        ↓ render at once      │
+│ VideoToolbox H.264 (realtime, no B-frames)  │   reverse   │ SurfaceView (full screen)    │
+│        ↓ Annex-B NAL units                  │             │                              │
+│ TCP server  127.0.0.1:PORT                  │  ◀───────   │ touch events (phase 3)       │
+└─────────────────────────────────────────────┘             └──────────────────────────────┘</pre>
+
+<h3>Wire protocol (v1)</h3>
+<table>
+<tr><th>Frame</th><th>Fields</th></tr>
+<tr><td>Hello (phone → Mac)</td><td>magic <code>FDSP</code>, version, screen width, height, max refresh Hz, supported codecs</td></tr>
+<tr><td>Config (Mac → phone)</td><td>codec, width, height, fps, SPS/PPS</td></tr>
+<tr><td>Video (Mac → phone)</td><td>4-byte length, 8-byte capture timestamp, flags (key frame), NAL payload</td></tr>
+<tr><td>Touch (phone → Mac)</td><td>action, pointer id, x, y normalized 0..65535 (phase 3)</td></tr>
+</table>
+
+<h3>Latency rules</h3>
+<ul>
+<li>No B-frames, one slice, key frame only on request or every 2 s.</li>
+<li>No buffering on either side: always show the newest frame, drop older ones when the phone falls behind.</li>
+<li>Phone releases each decoded buffer immediately, no waiting for presentation time.</li>
+<li>Rate control: constant bitrate around 25 Mbps, tuned later by measurement.</li>
+</ul>
+
+<h2>3 · Latency budget (target, 60 Hz)</h2>
+<table>
+<tr><th>Stage</th><th>ms</th><th></th></tr>
+<tr><td>Capture (ScreenCaptureKit)</td><td>8</td><td><span class="bar" style="width:80px"></span></td></tr>
+<tr><td>Encode (VideoToolbox)</td><td>6</td><td><span class="bar" style="width:60px"></span></td></tr>
+<tr><td>USB + adb tunnel</td><td>3</td><td><span class="bar" style="width:30px"></span></td></tr>
+<tr><td>Decode (MediaCodec low-latency)</td><td>6</td><td><span class="bar" style="width:60px"></span></td></tr>
+<tr><td>Display refresh wait</td><td>8</td><td><span class="bar" style="width:80px"></span></td></tr>
+<tr><td><b>Total</b></td><td><b>about 31</b></td><td>Budget 40. These are estimates, to be replaced by measurement in phase 2.</td></tr>
+</table>
+<p>How to measure: a counter overlay on the Mac plus a high-speed camera shot of both screens, and per-frame timestamps in the protocol (capture time vs phone display time, clocks aligned once at connect).</p>
+
+<h2>4 · Phases</h2>
+<table>
+<tr><th>Phase</th><th>Deliverable</th><th>Done when</th></tr>
+<tr><td><b>P0 · Spikes</b> (1 day)</td>
+<td>(a) Swift CLI creates a virtual display and keeps it alive. (b) ScreenCaptureKit captures it and VideoToolbox writes <code>out.h264</code>. (c) Minimal Android app plays that file through MediaCodec low-latency.</td>
+<td>The Fold shows a recorded desktop clip, and the display appears in Displays settings.</td></tr>
+<tr><td><b>P1 · MVP stream</b></td>
+<td>Live path: Mac TCP server, phone TCP client over <code>adb reverse</code>, fixed 1968×2184 at 60 Hz. Start with two terminal commands.</td>
+<td>Drag a window onto the Fold and it moves live without visible lag.</td></tr>
+<tr><td><b>P2 · Latency tuning</b></td>
+<td>Timestamps in protocol, on-screen stats (fps, bitrate, ms per stage), 120 Hz mode, newest-frame-wins policy, optional HEVC.</td>
+<td>Measured glass-to-glass under 40 ms at 60 Hz. 120 Hz holds without drops.</td></tr>
+<tr><td><b>P3 · Daily use</b></td>
+<td>Menu bar app, auto-connect on cable plug, auto-launch the phone app through adb, reconnect, touch input back to Mac, handle fold/unfold and rotation.</td>
+<td>Plug in the cable and the monitor appears with no manual steps.</td></tr>
+<tr><td><b>P4 · Packaging</b></td>
+<td>Bundled <code>adb</code> or a clear Homebrew requirement, APK installed by the Mac app, ad-hoc signed build, README.</td>
+<td>A fresh install works from the README alone.</td></tr>
+</table>
+
+<h2>5 · Repository layout</h2>
+<pre>FoldDisplay/
+├── README.md
+├── docs/plan.html           this file
+├── spikes/                  throwaway probes (virtual display probe is here)
+├── mac/                     Swift package: FoldDisplayHost (CLI first, menu bar later)
+└── android/                 Gradle project: FoldDisplayClient (Kotlin, one activity)</pre>
+
+<h2>6 · Risks and decisions</h2>
+<table>
+<tr><th>Risk</th><th>Plan</th></tr>
+<tr><td class="risk">Private <code>CGVirtualDisplay</code> API changes in a macOS update</td><td>Keep it behind one small wrapper. Fallback: capture a real display region, or document the break.</td></tr>
+<tr><td class="risk">Screen Recording permission prompt for ScreenCaptureKit</td><td>One-time grant. The app must state why in its first run screen.</td></tr>
+<tr><td class="risk">USB debugging must stay on, adb can drop the Fold</td><td>Supervise <code>adb devices</code>, retry with backoff. Wrap adb calls in timeouts.</td></tr>
+<tr><td class="risk">Cursor and windows on the Fold look blurry at 1x</td><td>Start at the Fold's native pixels. Test a HiDPI 2x mode in P2.</td></tr>
+<tr><td>Not using AOA (USB accessory mode)</td><td>Lower overhead than adb, but needs libusb and more risk. Revisit only if adb tunnel latency is above 5 ms.</td></tr>
+<tr><td>Not using Duet or Splashtop as the base</td><td>Closed source, cannot be tuned. Keep them only as a latency comparison.</td></tr>
+</table>
+
+<h2>7 · Decisions needed from you</h2>
+<ol>
+<li>Create a private GitHub repo now, or stay local until P1 works. (Default: stay local.)</li>
+<li>Primary use: reading and chat (60 Hz is enough), or scrolling and video (push for 120 Hz). (Default: 60 Hz first.)</li>
+<li>Touch input back to the Mac in scope for v1. (Default: yes, in P3.)</li>
+</ol>
+</body>
+</html>
