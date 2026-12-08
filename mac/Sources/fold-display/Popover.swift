@@ -18,19 +18,28 @@ final class AppModel: ObservableObject {
     @Published var screenOK = Permissions.screen
     @Published var axOK = Permissions.accessibility
     @Published var restartNeeded = Permissions.needsRestart
+    @Published var hz = 60
+    @Published var scale = 100
+    @Published var hzChoices: [Int] = [30, 60]
+    @Published var sizes: [(Int, String)] = []
 
     var state: () -> (connected: Bool, phone: String, streaming: Bool, size: String) = { (false, "", false, "") }
     var snapshot: () -> (fps: Int, e2e: Double, history: [Double]) = { (0, 0, []) }
     var openOnPhone: () -> Void = {}
+    var displayInfo: () -> (hz: Int, scale: Int, hzChoices: [Int], sizes: [(Int, String)]) = { (60, 100, [30, 60], []) }
+    var chooseDisplay: (Int?, Int?) -> Void = { _, _ in }
     var quit: () -> Void = {}
 
     func refresh() {
         let s = state(); connected = s.connected; phone = s.phone; streaming = s.streaming; size = s.size
         let m = snapshot(); fps = m.fps; e2e = m.e2e; history = m.history
+        let d = displayInfo(); hz = d.hz; scale = d.scale; hzChoices = d.hzChoices; sizes = d.sizes
         screenOK = Permissions.screen; axOK = Permissions.accessibility; restartNeeded = Permissions.needsRestart
         clipboard = Settings.shared.clipboard; touch = Settings.shared.touch; login = LoginItem.isInstalled; pins = PinRules.current()
     }
 
+    func setHz(_ v: Int) { hz = v; chooseDisplay(v, nil) }
+    func setScale(_ v: Int) { scale = v; chooseDisplay(nil, v) }
     func setClipboard(_ on: Bool) { Settings.shared.clipboard = on; clipboard = on }
     func setTouch(_ on: Bool) { Settings.shared.touch = on; touch = on }
     func setLogin(_ on: Bool) { _ = on ? LoginItem.install(activate: false) : LoginItem.uninstall(activate: false); login = LoginItem.isInstalled }
@@ -78,6 +87,16 @@ struct Chip: View {
         .padding(.horizontal, 9).padding(.vertical, 3)
         .background(Capsule().fill(Color.card))
         .overlay(Capsule().stroke(on ? Color.accent.opacity(0.35) : Color.white.opacity(0.1)))
+    }
+}
+
+struct Pick: View {
+    let text: String; let on: Bool; let tap: () -> Void
+    var body: some View {
+        Button(action: tap) { Text(text).font(.system(size: 11, weight: on ? .semibold : .regular)) }
+            .buttonStyle(.plain).foregroundStyle(on ? Color.ink : Color.white.opacity(0.85))
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(Capsule().fill(on ? Color.accent : Color.white.opacity(0.1)))
     }
 }
 
@@ -162,6 +181,21 @@ struct PopoverView: View {
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color.card))
             }
 
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Refresh rate").font(.system(size: 11)).foregroundStyle(Color.muted)
+                HStack(spacing: 6) { ForEach(m.hzChoices, id: \.self) { v in Pick(text: "\(v) Hz", on: m.hz == v) { m.setHz(v) } }; Spacer() }
+                Text("Resolution").font(.system(size: 11)).foregroundStyle(Color.muted).padding(.top, 2)
+                if m.sizes.isEmpty { Text("Connect the phone to see the sizes.").font(.system(size: 11)).foregroundStyle(Color.muted) }
+                else {
+                    Menu {
+                        ForEach(m.sizes, id: \.0) { s in Button((m.scale == s.0 ? "✓ " : "") + "\(s.0)%  ·  \(s.1)") { m.setScale(s.0) } }
+                    } label: {
+                        HStack { Text(m.sizes.first { $0.0 == m.scale }.map { "\($0.0)%  ·  \($0.1)" } ?? "\(m.scale)%").font(.system(size: 12)).foregroundStyle(Color(white: 0.93)); Spacer(); Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Color.muted) }
+                            .padding(.horizontal, 10).padding(.vertical, 6).background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.1)))
+                    }.menuStyle(.borderlessButton).menuIndicator(.hidden)
+                }
+            }
+
             VStack(spacing: 0) {
                 Divider().overlay(Color.white.opacity(0.07))
                 ToggleRow(title: "Clipboard sync", on: m.clipboard, set: m.setClipboard)
@@ -214,6 +248,7 @@ struct FlowRow: View {
 func renderPopover(to path: String, state: String) -> Int32 {
     let m = AppModel()
     m.connected = state != "idle"; m.streaming = state == "streaming"
+    m.hz = 120; m.scale = 100; m.hzChoices = [30, 60, 90, 120]; m.sizes = [(100, "2184×1968"), (85, "1856×1672"), (75, "1638×1476"), (66, "1441×1298"), (50, "1092×984")]
     m.phone = "SM-F966U1"; m.size = "2184x1968"; m.fps = 60; m.e2e = 21.4
     var h: [Double] = []
     for i in 0..<60 { let wave: Double = 3.0 * sin(Double(i) / 4.0); let jitter: Double = Double((i * 7) % 5); h.append(21.0 + wave + jitter) }

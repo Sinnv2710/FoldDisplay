@@ -110,3 +110,9 @@ Draws a pattern on the FoldDisplay screen only (no cursor warps, no touch inject
 - Pinned apps need Accessibility permission and were only unit-tested (rules), not on real windows.
 - The Qualcomm decoder holds the newest frame, so the host re-sends the last picture 16 ms after the last real frame.
 - Not built: HEVC, HiDPI mode list, bundled adb and a signed app (only needed to share it).
+
+## Refresh rate and resolution
+
+Open the menu bar popover while the phone is connected. **Refresh rate** offers 30, 60, 90 and 120 Hz (up to what the phone reports). **Resolution** lists the phone's size at 100, 85, 75, 66 and 50 percent, so the picture keeps the phone's shape. A change rebuilds the display in about a second and the choice is remembered in `~/.config/folddisplay/display.json`. `--fps N` still overrides the rate for one run.
+
+Measured on the Fold 7 with a busy screen: 120 Hz at 2184x1968 reaches about 100 fps with 14 to 24 ms encode time. At 75 percent it holds about 100 fps with 7 ms encode time, so pick 75 percent if 120 Hz feels uneven at full size.

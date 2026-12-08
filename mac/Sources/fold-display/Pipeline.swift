@@ -14,6 +14,7 @@ final class Pipeline {
     private var lastPB: CVPixelBuffer?
     private var lastKeyAt = Date.distantPast
     private var keyOnFirst = true
+    private var lastFrameAt = 0.0, ema = 0.016   // recent gap between captured frames, so the idle push waits out a busy stream
     private var gen = 0   // bumps on every captured frame; the idle push only fires if nothing newer arrived
 
     init?(width: Int, height: Int, fps: Int, bitrate: Int,
@@ -54,8 +55,12 @@ final class Pipeline {
     /// The phone's Qualcomm decoder keeps the newest frame until the next input arrives, so on a static screen the last
     /// change would show ~1.5 s late. Re-encode the same picture 16 ms after the last real frame (a tiny P-frame) to push it out; the pushed copy itself stays held, which is invisible because it is identical.
     private func pushWhenIdle() {
-        lock.lock(); gen += 1; let g = gen; lock.unlock()
-        for delay in [0.016] {
+        let now = Date.timeIntervalSinceReferenceDate
+        lock.lock(); gen += 1; let g = gen
+        if lastFrameAt > 0 { ema = ema * 0.8 + min(now - lastFrameAt, 0.1) * 0.2 }
+        lastFrameAt = now
+        let wait = min(max(0.016, ema * 2.2), 0.05); lock.unlock()
+        for delay in [wait] {
             DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self = self else { return }
                 self.lock.lock(); let pb = self.lastPB; let same = self.gen == g; self.lock.unlock()

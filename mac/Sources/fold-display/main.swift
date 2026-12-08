@@ -20,7 +20,8 @@ if flags.contains("--install-login") { exit(LoginItem.install()) }
 if flags.contains("--uninstall-login") { exit(LoginItem.uninstall()) }
 if let out = opts["--render-popover"] { exit(MainActor.assumeIsolated { renderPopover(to: out, state: opts["--state"] ?? "streaming") }) }
 if flags.contains("--selftest-touch") { exit(selfTestTouch()) }
-let fps = Int(opts["--fps"] ?? "") ?? 60
+let fpsFlag = Int(opts["--fps"] ?? "")   // --fps wins over the menu for this run
+let displayPrefs = DisplayPrefs(defaultHz: fpsFlag ?? 60)
 let bitrate = (Int(opts["--mbps"] ?? "") ?? 25) * 1_000_000
 let port = UInt16(opts["--port"] ?? "") ?? 27183
 let fixedSize: (Int, Int)? = { if let w = Int(opts["--width"] ?? ""), let h = Int(opts["--height"] ?? "") { return (w, h) }; return nil }()
@@ -41,8 +42,8 @@ func currentPipeline() -> Pipeline? { liveLock.lock(); defer { liveLock.unlock()
 /// Serialises pipeline rebuilds; the newest requested size wins.
 actor Controller {
     private var busy = false
-    private var wanted: (Int, Int)?
-    private var current: (Int, Int)?
+    private var wanted: (Int, Int, Int)?
+    private var current: (Int, Int, Int)?
     private var dropAfter = false
 
     /// Phone gone: remove the virtual display so macOS moves its windows back to the real screens.
@@ -58,21 +59,21 @@ actor Controller {
         if let old = old { await old.stop(); log("virtual display removed") }
     }
 
-    func want(_ w: Int, _ h: Int) async {
-        wanted = (w, h); dropAfter = false
+    func want(_ w: Int, _ h: Int, _ f: Int) async {
+        wanted = (w, h, f); dropAfter = false
         if busy { return }
         busy = true
-        while let (ww, hh) = wanted {
+        while let (ww, hh, ff) = wanted {
             wanted = nil
-            if let c = current, c == (ww, hh) { currentPipeline()?.forceKey(); continue }
-            current = await rebuild(ww, hh) ? (ww, hh) : nil
+            if let c = current, c == (ww, hh, ff) { currentPipeline()?.forceKey(); continue }
+            current = await rebuild(ww, hh, ff) ? (ww, hh, ff) : nil
             if current == nil { streaming = false; server.sendError("The Mac could not start the display. Check Screen Recording in the FoldDisplay menu bar icon."); server.sendReady() }
         }
         busy = false
         if dropAfter { dropAfter = false; await teardown() }
     }
 
-    private func rebuild(_ w: Int, _ h: Int) async -> Bool {
+    private func rebuild(_ w: Int, _ h: Int, _ fps: Int) async -> Bool {
         liveLock.lock(); let old = live; live = nil; liveLock.unlock()
         if let old = old { await old.stop(); try? await Task.sleep(nanoseconds: 600_000_000) }   // let macOS drop the old display
         guard let p = Pipeline(width: w, height: h, fps: fps, bitrate: bitrate,
@@ -90,6 +91,13 @@ let controller = Controller()
 
 var phoneName = ""
 var phoneSize = (0, 0)
+var phoneHz = 60
+/// Size and refresh rate the Mac should stream, from the phone's screen and the choices in the menu.
+func displayTarget() -> (w: Int, h: Int, fps: Int) {
+    let (w, h) = displayPrefs.size(native: phoneSize, fixed: fixedSize != nil)
+    return (w, h, displayPrefs.hz)
+}
+func applyDisplay() { let t = displayTarget(); Task { await controller.want(t.w, t.h, t.fps) } }
 var streaming = false   // true after the phone pressed Connect (or the app was opened with autostart)
 server.onClient = { up, hello in
     guard up, let h = hello else {
@@ -99,8 +107,9 @@ server.onClient = { up, hello in
     clip?.resetBaseline()
     phoneName = h.name.isEmpty ? "Phone" : h.name
     phoneSize = fixedSize ?? (h.w & ~1, h.h & ~1)
+    phoneHz = max(h.hz, 60)
     log("phone connected: \(phoneName), screen \(h.w)x\(h.h) @\(h.hz) Hz")
-    if streaming { Task { await controller.want(phoneSize.0, phoneSize.1) } }   // rotation or fold while streaming
+    if streaming { applyDisplay() }   // rotation or fold while streaming
     else { server.sendReady() }
 }
 server.onStart = {
@@ -115,7 +124,7 @@ server.onStart = {
     }
     streaming = true
     log("phone pressed Connect")
-    Task { await controller.want(phoneSize.0, phoneSize.1) }
+    applyDisplay()
 }
 server.onStop = {
     log("phone pressed Disconnect"); streaming = false
@@ -198,9 +207,15 @@ log("listening on 127.0.0.1:\(port); the display appears when the phone connects
 if flags.contains("--no-menu") { RunLoop.main.run() }
 let model = MainActor.assumeIsolated { AppModel() }
 MainActor.assumeIsolated {
-    model.state = { (server.hasClient, phoneName, streaming, currentPipeline().map { "\($0.width)x\($0.height)" } ?? "starting") }
+    model.state = { (server.hasClient, phoneName, streaming, currentPipeline().map { "\($0.width)x\($0.height)@\($0.fps)" } ?? "starting") }
     model.snapshot = { stats.snapshot() }
     model.openOnPhone = { adb.launch() }
+    model.displayInfo = { (displayPrefs.hz, displayPrefs.scale, DisplayPrefs.hzChoices(maxHz: phoneHz), DisplayPrefs.scales.map { ($0, displayPrefs.label(native: phoneSize, scale: $0)) }) }
+    model.chooseDisplay = { hz, scale in
+        if let hz = hz { displayPrefs.hz = hz }
+        if let scale = scale { displayPrefs.scale = scale }
+        if streaming && phoneSize.0 > 0 { applyDisplay() }
+    }
     model.quit = { shutdown() }
 }
 MenuBar.run(model: model)
