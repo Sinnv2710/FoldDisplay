@@ -20,6 +20,7 @@ if flags.contains("--install-login") { exit(LoginItem.install()) }
 if flags.contains("--uninstall-login") { exit(LoginItem.uninstall()) }
 if let out = opts["--render-popover"] { exit(MainActor.assumeIsolated { renderPopover(to: out, state: opts["--state"] ?? "streaming") }) }
 if flags.contains("--selftest-touch") { exit(selfTestTouch()) }
+if flags.contains("--selftest-quality") { exit(selfTestQuality()) }
 let fpsFlag = Int(opts["--fps"] ?? "")   // --fps wins over the menu for this run
 let displayPrefs = DisplayPrefs(defaultHz: fpsFlag ?? 60)
 let mbpsFlag = Int(opts["--mbps"] ?? "")

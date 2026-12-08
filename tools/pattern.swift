@@ -15,6 +15,17 @@ final class PatternView: NSView {
     var t = 0.0
     override func draw(_ r: NSRect) {
         let cols: [NSColor] = [.systemRed, .systemGreen, .systemBlue, .systemYellow]
+        if mode == "text" {   // static sharpness chart: small text, thin lines, a colour edge
+            NSColor.white.setFill(); bounds.fill()
+            var y = bounds.height - 40
+            for (i, size) in [11.0, 12.0, 13.0, 15.0, 18.0, 24.0].enumerated() {
+                ("The quick brown fox jumps over the lazy dog 0123456789 \(Int(size)) pt" as NSString).draw(at: NSPoint(x: 20, y: y), withAttributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: NSColor.black])
+                y -= size + 14
+                if i == 3 { NSColor.systemBlue.setFill(); NSRect(x: 20, y: y, width: 300, height: 14).fill(); NSColor.white.setFill(); ("white on blue" as NSString).draw(at: NSPoint(x: 24, y: y), withAttributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.white]); y -= 30 }
+            }
+            NSColor.black.setStroke(); for i in 0..<8 { let p = NSBezierPath(); p.lineWidth = 1; p.move(to: NSPoint(x: 20, y: y - Double(i) * 6)); p.line(to: NSPoint(x: 320, y: y - Double(i) * 6)); p.stroke() }
+            return
+        }
         if mode == "pulse" { cols[Int(t) % cols.count].setFill(); bounds.fill(); return }
         NSColor.black.setFill(); bounds.fill()
         let w = bounds.width / 8

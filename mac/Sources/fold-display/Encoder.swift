@@ -8,16 +8,17 @@ final class Encoder {
     private let lock = NSLock()
     /// (annexB, isKey, captureUs, encodeMs)
     var onFrame: ((Data, Bool, Int64, Double) -> Void)?
+    var onSample: ((CMSampleBuffer) -> Void)?   // raw output, used by --selftest-quality
     private let startCode = Data([0, 0, 0, 1])
     private var spsLogged = false
 
     private let hevc: Bool
 
-    init?(width: Int, height: Int, fps: Int, bitrate: Int, hevc: Bool = false) {
+    init?(width: Int, height: Int, fps: Int, bitrate: Int, hevc: Bool = false, llrc: Bool? = nil, maxQP: Int? = nil) {
         self.hevc = hevc
         var s: VTCompressionSession?
         // Low-latency rate control caps the Apple Silicon encoder near 450 megapixels per second (Sunshine issue 5814); FD_LLRC=0 turns it off for comparison.
-        let spec = (ProcessInfo.processInfo.environment["FD_LLRC"] == "0" ? [:] : [kVTVideoEncoderSpecification_EnableLowLatencyRateControl: true]) as CFDictionary
+        let spec = ((llrc ?? (ProcessInfo.processInfo.environment["FD_LLRC"] != "0")) == false ? [:] : [kVTVideoEncoderSpecification_EnableLowLatencyRateControl: true]) as CFDictionary
         guard VTCompressionSessionCreate(allocator: nil, width: Int32(width), height: Int32(height),
                                          codecType: hevc ? kCMVideoCodecType_HEVC : kCMVideoCodecType_H264, encoderSpecification: spec,
                                          imageBufferAttributes: nil, compressedDataAllocator: nil,
@@ -41,6 +42,7 @@ final class Encoder {
         set(kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, 4 as CFNumber)
         set(kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, kCFBooleanTrue)
         set(kVTCompressionPropertyKey_ReferenceBufferCount, 1 as CFNumber)   // every frame refers to the previous one only
+        if let q = maxQP ?? Int(ProcessInfo.processInfo.environment["FD_MAXQP"] ?? "") { set(kVTCompressionPropertyKey_MaxAllowedFrameQP, q as CFNumber) }
         // Tag BT.709 so the phone decodes the same colors the Mac renders.
         set(kVTCompressionPropertyKey_ColorPrimaries, kCVImageBufferColorPrimaries_ITU_R_709_2)
         set(kVTCompressionPropertyKey_TransferFunction, kCVImageBufferTransferFunction_ITU_R_709_2)
@@ -55,6 +57,7 @@ final class Encoder {
         VTCompressionSessionEncodeFrame(session, imageBuffer: pb, presentationTimeStamp: pts, duration: .invalid,
                                         frameProperties: props, infoFlagsOut: nil) { [weak self] st, _, sb in
             guard let self = self, st == noErr, let sb = sb else { return }
+            self.onSample?(sb)
             let atts = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: false) as? [[CFString: Any]]
             let isKey = !((atts?.first?[kCMSampleAttachmentKey_NotSync] as? Bool) ?? false)
             let data = self.annexB(sb, key: isKey)
