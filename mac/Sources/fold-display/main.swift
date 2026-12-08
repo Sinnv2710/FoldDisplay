@@ -74,7 +74,7 @@ server.onClient = { up, hello in
     Task { await controller.want(w, hh) }
 }
 server.onKeyRequest = { currentPipeline()?.forceKey() }
-server.onAck = { us in stats.ack(ms: Double(hostUs() - us) / 1000) }
+server.onAck = { us in let ms = Double(hostUs() - us) / 1000; stats.ack(ms: ms); if ProcessInfo.processInfo.environment["FD_TRACE"] != nil { log(String(format: "ack %@ %.1f ms", dupUs.contains(us) ? "push" : "real", ms)) } }
 server.onPong = { us in stats.pong(ms: Double(hostUs() - us) / 1000) }
 if !flags.contains("--no-touch") { server.onTouch = { a, _, x, y in currentPipeline()?.input.touch(action: a, x: x, y: y) } }
 server.start()

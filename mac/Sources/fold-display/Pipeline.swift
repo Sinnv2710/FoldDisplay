@@ -2,6 +2,7 @@ import Foundation
 import CoreMedia
 import CoreVideo
 
+var dupUs = Set<Int64>(); var traceUs = [Int64: Double]()
 /// One streaming session at a fixed size: virtual display -> capture -> encoder. Rebuilt when the phone size changes.
 final class Pipeline {
     let width: Int, height: Int, fps: Int
@@ -13,6 +14,7 @@ final class Pipeline {
     private var lastPB: CVPixelBuffer?
     private var lastKeyAt = Date.distantPast
     private var keyOnFirst = true
+    private var gen = 0   // bumps on every captured frame; the idle push only fires if nothing newer arrived
 
     init?(width: Int, height: Int, fps: Int, bitrate: Int,
           onCapture: @escaping () -> Void, onEncoded: @escaping (Data, Bool, Int64, Double) -> Void) {
@@ -28,6 +30,7 @@ final class Pipeline {
             self.lock.lock(); self.lastPB = pb; let first = self.keyOnFirst; self.keyOnFirst = false; self.lock.unlock()
             // captureUs = the moment the frame reaches us (SCK's own timestamp is slightly ahead of the host clock).
             self.encoder.encode(pb, pts: pts, captureUs: hostUs(), forceKey: first)
+            self.pushWhenIdle()
         }
     }
 
@@ -47,4 +50,19 @@ final class Pipeline {
     }
 
     private func keyOnFirstSet() { lock.lock(); keyOnFirst = true; lock.unlock() }
+
+    /// The phone's Qualcomm decoder keeps the newest frame until the next input arrives, so on a static screen the last
+    /// change would show ~1.5 s late. Re-encode the same picture 16 ms after the last real frame (a tiny P-frame) to push it out; the pushed copy itself stays held, which is invisible because it is identical.
+    private func pushWhenIdle() {
+        lock.lock(); gen += 1; let g = gen; lock.unlock()
+        for delay in [0.016] {
+            DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self = self else { return }
+                self.lock.lock(); let pb = self.lastPB; let same = self.gen == g; self.lock.unlock()
+                guard same, let pb = pb else { return }
+                let us = hostUs(); dupUs.insert(us); traceUs[us] = delay
+                self.encoder.encode(pb, pts: CMClockGetTime(CMClockGetHostTimeClock()), captureUs: us, forceKey: false)
+            }
+        }
+    }
 }
