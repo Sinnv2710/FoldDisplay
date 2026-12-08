@@ -42,8 +42,8 @@ func selfTestTouch() -> Int32 {
     check("release after hold does nothing more", sink.log.count == 3, "\(sink.log)")
 
     sink.reset(); t(0, 0, 500, 500); wait(0.1); t(0, 1, 560, 500); wait(0.02)
-    for i in 1...10 { t(1, 0, 500, 500 + Double(i) * 5); t(1, 1, 560, 500 + Double(i) * 5); wait(0.016) }
-    t(2, 1, 560, 550); t(2, 0, 500, 550); wait(0.02)
+    for i in 1...16 { t(1, 0, 500, 500 + Double(i) * 5); t(1, 1, 560, 500 + Double(i) * 5); wait(0.016) }   // 80 px; the first 10 only lock the gesture, so the margin over 40 stays wide on a slow runner
+    t(2, 1, 560, 580); t(2, 0, 500, 580); wait(0.02)
     check("two-finger vertical move = scroll, no mouse click", abs(sink.scrollDY) >= 40 && sink.scrollDX == 0 && !sink.log.contains { $0.hasPrefix("1:") || $0 == "\(LD):1" }, "dy=\(sink.scrollDY) dx=\(sink.scrollDX)")
     let before = sink.scrollDY
     wait(0.6)
