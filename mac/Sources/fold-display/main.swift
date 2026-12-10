@@ -240,6 +240,8 @@ MainActor.assumeIsolated {
     model.snapshot = { stats.snapshot() }
     model.openOnPhone = { adb.launch() }
     model.cable = { adb.cable }
+    model.phoneList = { (adb.phones.map { ($0.serial, $0.name) }, adb.active) }
+    model.choosePhone = { adb.choose($0) }
     model.displayInfo = { (displayPrefs.hz, displayPrefs.scale, DisplayPrefs.hzChoices(maxHz: phoneHz), DisplayPrefs.scales.map { ($0, displayPrefs.label(native: phoneSize, scale: $0)) }) }
     model.chooseDisplay = { hz, scale in
         if let hz = hz { displayPrefs.hz = hz }

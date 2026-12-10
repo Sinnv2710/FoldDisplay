@@ -38,17 +38,54 @@ final class Adb {
         return out.compactMap { $0[1] == "device" ? String($0[0]) : nil }
     }
 
+    /// A phone adb can talk to, for the popover list.
+    struct Phone: Equatable { let serial: String; let name: String }
+    private let lock = NSLock()
+    private var _phones: [Phone] = []
+    private var names: [String: String] = [:]
+    private var _chosen: String? = (try? String(contentsOfFile: Adb.choiceFile, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
+    private static let choiceFile = NSHomeDirectory() + "/.config/folddisplay/phone.txt"
+    var phones: [Phone] { lock.lock(); defer { lock.unlock() }; return _phones }
+    /// The phone the display goes to: the one the user picked, or the only one plugged in. Nil when several are plugged in and none is picked.
+    var active: String? { lock.lock(); defer { lock.unlock() }; return pick(_phones.map { $0.serial }) }
+
+    private func pick(_ all: [String]) -> String? {
+        if let s = serial { return all.contains(s) ? s : nil }
+        if let c = _chosen, all.contains(c) { return c }
+        return all.count == 1 ? all[0] : nil
+    }
+
+    private func name(of s: String) -> String {
+        if let n = names[s] { return n }
+        let n = run(["-s", s, "shell", "getprop", "ro.product.model"], timeout: 3).1.trimmingCharacters(in: .whitespacesAndNewlines)
+        let v = n.isEmpty || n.contains("error") ? s : n
+        names[s] = v; return v
+    }
+
+    /// Menu bar: the user picked a phone. It gets the tunnel, the app (installed if needed) and is opened; the other phones lose the tunnel.
+    func choose(_ s: String) {
+        lock.lock(); _chosen = s; lock.unlock()
+        try? FileManager.default.createDirectory(atPath: (Adb.choiceFile as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try? s.write(toFile: Adb.choiceFile, atomically: true, encoding: .utf8)
+        Thread.detachNewThread { [self] in poll(forceOpen: true) }
+    }
+
     private var seen = Set<String>()
 
     /// Every few seconds: set the phone up when it appears (cable plugged in or host started).
     /// A phone that stays plugged in is not relaunched, so closing the app on the phone really closes it
     /// (use the menu bar "Reconnect phone" to open it again).
-    func poll() {
+    func poll(forceOpen: Bool = false) {
         let all = devices()
-        let target = serial.map { all.contains($0) ? [$0] : [] } ?? Array(all.prefix(1))
+        let ph = all.map { Phone(serial: $0, name: name(of: $0)) }
+        lock.lock(); if _phones != ph { _phones = ph }; let chosen = pick(all); lock.unlock()
+        let target = chosen.map { [$0] } ?? []
         let fresh = Set(target).subtracting(seen)
+        let dropped = seen.subtracting(target)
         seen = Set(target)
-        for s in fresh { setUp(s, openApp: launchOnPlug) }
+        // A phone that is plugged in but not picked must not reach the Mac display.
+        for s in dropped where all.contains(s) { run(["-s", s, "reverse", "--remove", "tcp:\(port)"], timeout: 3); log("phone \(s): not the chosen phone, tunnel removed") }
+        for s in fresh { setUp(s, openApp: launchOnPlug || forceOpen) }
         // Still listed but the tunnel is gone (adb restarted, USB debugging toggled quickly): put it back, the phone app reconnects by itself.
         for s in target where !fresh.contains(s) {
             if !run(["-s", s, "reverse", "--list"], timeout: 3).1.contains("tcp:\(port)") {
@@ -60,8 +97,8 @@ final class Adb {
     /// Menu bar action: set up and open the app on the plugged-in phone now.
     func launch() {
         Thread.detachNewThread { [self] in
-            let all = devices()
-            if let s = serial.flatMap({ all.contains($0) ? $0 : nil }) ?? (serial == nil ? all.first : nil) { setUp(s, openApp: true) }
+            _ = devices(); poll()
+            if let s = active { setUp(s, openApp: true) }
         }
     }
 

@@ -29,6 +29,10 @@ final class AppModel: ObservableObject {
     var openOnPhone: () -> Void = {}
     var cable: () -> String = { "" }
     @Published var cableState = ""
+    @Published var phones: [(serial: String, name: String)] = []
+    @Published var activePhone: String? = nil
+    var phoneList: () -> ([(serial: String, name: String)], String?) = { ([], nil) }
+    var choosePhone: (String) -> Void = { _ in }
     var displayInfo: () -> (hz: Int, scale: Int, hzChoices: [Int], sizes: [(Int, String)]) = { (60, 100, [30, 60], []) }
     var chooseDisplay: (Int?, Int?) -> Void = { _, _ in }
     var quit: () -> Void = {}
@@ -36,7 +40,7 @@ final class AppModel: ObservableObject {
     func refresh() {
         let s = state(); connected = s.connected; phone = s.phone; streaming = s.streaming; size = s.size
         let m = snapshot(); fps = m.fps; e2e = m.e2e; history = m.history
-        cableState = cable(); let d = displayInfo(); mbps = displayPrefs.mbps; hz = d.hz; scale = d.scale; hzChoices = d.hzChoices; sizes = d.sizes
+        cableState = cable(); let pl = phoneList(); phones = pl.0; activePhone = pl.1; let d = displayInfo(); mbps = displayPrefs.mbps; hz = d.hz; scale = d.scale; hzChoices = d.hzChoices; sizes = d.sizes
         screenOK = Permissions.screen; axOK = Permissions.accessibility; restartNeeded = Permissions.needsRestart
         clipboard = Settings.shared.clipboard; touch = Settings.shared.touch; login = LoginItem.isInstalled; pins = PinRules.current()
     }
@@ -164,6 +168,24 @@ struct PopoverView: View {
                 Chip(text: m.streaming ? "Streaming" : (m.connected ? "Ready" : "Idle"), on: m.connected)
             }
             if !(m.screenOK && m.axOK) || m.restartNeeded { PermissionsCard(m: m) }
+            if m.phones.count > 1 {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Phones plugged in").font(.system(size: 11)).foregroundStyle(Color.muted)
+                    ForEach(m.phones, id: \.serial) { p in
+                        Button { m.choosePhone(p.serial) } label: {
+                            HStack {
+                                Image(systemName: m.activePhone == p.serial ? "checkmark.circle.fill" : "circle").foregroundStyle(m.activePhone == p.serial ? Color.accent : Color.muted)
+                                Text(p.name).font(.system(size: 12))
+                                Text(p.serial).font(.system(size: 10)).foregroundStyle(Color.muted)
+                                Spacer()
+                            }.contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
+                    if m.activePhone == nil { Text("Pick the phone to use. FoldDisplay installs and opens itself there.").font(.system(size: 11)).foregroundStyle(Color.muted) }
+                }
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.card))
+            }
             if m.connected {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
