@@ -140,7 +140,17 @@ class RingView(c: Context) : LoopView(c, 900) {
 }
 
 /** The start screen: what the phone sees and the one thing to press. */
-class StartPanel(c: Context, private val onConnect: () -> Unit, private val onClose: () -> Unit, private val onShare: () -> Unit = {}) : FrameLayout(c) {
+class StartPanel(c: Context, private val onConnect: () -> Unit, private val onClose: () -> Unit, private val onShare: () -> Unit = {}, private val onCallMac: (Int) -> Unit = {}) : FrameLayout(c) {
+    /** Macs on the network that answered, and what happened when one was asked. */
+    var macs: List<String> = emptyList()
+    var callStatus = ""
+    private fun macList(add: (View, Float) -> Unit) {
+        if (macs.isEmpty() && callStatus.isEmpty()) return
+        val c = context
+        if (macs.isNotEmpty()) add(Ui.sub(c, "Macs on this network. Tap one to start."), 16f)
+        macs.forEachIndexed { i, n -> add(Ui.button(c, n, "card") { onCallMac(i) }, 8f) }
+        if (callStatus.isNotEmpty()) add(Ui.text(c, callStatus, 13f, if (callStatus.startsWith("Could not") || callStatus.startsWith("Not allowed") || callStatus.startsWith("Plug")) Ui.BAD else Ui.AC), 10f)
+    }
     private val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
 
     init {
@@ -167,6 +177,7 @@ class StartPanel(c: Context, private val onConnect: () -> Unit, private val onCl
             add(RadarView(c))
             add(Ui.kicker(c, "Still looking"), 4f)
             add(Ui.title(c, "No Mac found yet"), 8f)
+            macList(::add)
             add(LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(step(1, "Put FoldDisplay on the Mac (button below)"))
@@ -180,6 +191,7 @@ class StartPanel(c: Context, private val onConnect: () -> Unit, private val onCl
             add(RadarView(c))
             add(Ui.kicker(c, "Looking"), 4f)
             add(Ui.title(c, "Looking for your Mac"), 8f)
+            macList(::add)
             add(LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; addView(step(1, "Plug the cable into the Mac")); addView(step(2, "Start FoldDisplay in the Mac menu bar")) }, 18f)
             add(Ui.sub(c, "This screen finds it by itself."), 14f)
             add(Ui.button(c, "Close", "quiet", onClose), 18f)

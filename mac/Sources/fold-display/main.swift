@@ -173,6 +173,10 @@ if !flags.contains("--no-adb") {
     }
 }
 
+let caller = CallListener(interactive: !flags.contains("--no-menu"))
+caller.onCall = { adb.call(model: $0) }
+caller.start()
+
 if flags.contains("--wiggle") {   // test aid: keep the screen changing by moving the cursor on the virtual display
     Thread.detachNewThread {
         let t0 = Date()

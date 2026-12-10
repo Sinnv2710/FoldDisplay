@@ -49,10 +49,15 @@ final class Adb {
     /// The phone the display goes to: the one the user picked, or the only one plugged in. Nil when several are plugged in and none is picked.
     var active: String? { lock.lock(); defer { lock.unlock() }; return pick(_phones.map { $0.serial }) }
 
+    /// Phones that already have the FoldDisplay app (checked once per phone). With several phones and no pick, the only one that has it is used.
+    private var hasApp = Set<String>()
+
     private func pick(_ all: [String]) -> String? {
         if let s = serial { return all.contains(s) ? s : nil }
         if let c = _chosen, all.contains(c) { return c }
-        return all.count == 1 ? all[0] : nil
+        if all.count == 1 { return all[0] }
+        let withApp = all.filter { hasApp.contains($0) }
+        return withApp.count == 1 ? withApp[0] : nil
     }
 
     private func name(of s: String) -> String {
@@ -67,7 +72,7 @@ final class Adb {
         lock.lock(); _chosen = s; lock.unlock()
         try? FileManager.default.createDirectory(atPath: (Adb.choiceFile as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         try? s.write(toFile: Adb.choiceFile, atomically: true, encoding: .utf8)
-        Thread.detachNewThread { [self] in poll(forceOpen: true) }
+        Thread.detachNewThread { [self] in poll(); setUp(s, openApp: true) }   // tapping the phone that is already active still opens the app there
     }
 
     private var seen = Set<String>()
@@ -75,9 +80,10 @@ final class Adb {
     /// Every few seconds: set the phone up when it appears (cable plugged in or host started).
     /// A phone that stays plugged in is not relaunched, so closing the app on the phone really closes it
     /// (use the menu bar "Reconnect phone" to open it again).
-    func poll(forceOpen: Bool = false) {
+    func poll() {
         let all = devices()
         let ph = all.map { Phone(serial: $0, name: name(of: $0)) }
+        if all.count > 1 { for s in all where !hasApp.contains(s) && run(["-s", s, "shell", "pm", "path", "app.folddisplay"], timeout: 3).1.contains("package:") { lock.lock(); hasApp.insert(s); lock.unlock() } }
         lock.lock(); if _phones != ph { _phones = ph }; let chosen = pick(all); lock.unlock()
         let target = chosen.map { [$0] } ?? []
         let fresh = Set(target).subtracting(seen)
@@ -85,13 +91,22 @@ final class Adb {
         seen = Set(target)
         // A phone that is plugged in but not picked must not reach the Mac display.
         for s in dropped where all.contains(s) { run(["-s", s, "reverse", "--remove", "tcp:\(port)"], timeout: 3); log("phone \(s): not the chosen phone, tunnel removed") }
-        for s in fresh { setUp(s, openApp: launchOnPlug || forceOpen) }
+        for s in fresh { setUp(s, openApp: launchOnPlug) }
         // Still listed but the tunnel is gone (adb restarted, USB debugging toggled quickly): put it back, the phone app reconnects by itself.
         for s in target where !fresh.contains(s) {
             if !run(["-s", s, "reverse", "--list"], timeout: 3).1.contains("tcp:\(port)") {
                 run(["-s", s, "reverse", "tcp:\(port)", "tcp:\(port)"]); log("phone \(s): tunnel was lost, restored")
             }
         }
+    }
+
+    /// A phone asked over the network: set up the plugged-in phone with that model (or the active one) and open the app. False when none is plugged in.
+    func call(model: String) -> Bool {
+        _ = devices(); poll()
+        let match = phones.filter { $0.name.lowercased() == model.lowercased() }
+        guard let s = (match.count == 1 ? match[0].serial : nil) ?? active ?? (phones.count == 1 ? phones[0].serial : nil) else { return false }
+        lock.lock(); _chosen = s; lock.unlock()
+        setUp(s, openApp: true); return true
     }
 
     /// Menu bar action: set up and open the app on the plugged-in phone now.

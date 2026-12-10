@@ -30,6 +30,8 @@ build_app() {
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSLocalNetworkUsageDescription</key><string>FoldDisplay answers the phone when it asks to start the second display.</string>
+<key>NSBonjourServices</key><array><string>_folddisplay._tcp</string></array>
 </dict></plist>
 PL
   codesign --force --deep --sign - -r='designated => identifier "app.folddisplay.host"' "$A" 2>&1 | tail -1

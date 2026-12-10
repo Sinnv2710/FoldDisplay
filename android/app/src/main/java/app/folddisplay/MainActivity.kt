@@ -58,7 +58,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
 
         startPanel = StartPanel(this, onConnect = {
             connecting = true; startPanel.render(1, client?.macName.orEmpty(), true); client?.requestStream()
-        }, onClose = { finishAndRemoveTask() }, onShare = { shareMacApp() })
+        }, onClose = { finishAndRemoveTask() }, onShare = { shareMacApp() }, onCallMac = { callMac(it) })
+        finder = MacFinder(this) { refreshMacs() }
         root.addView(startPanel, FrameLayout.LayoutParams(-1, -1))
 
         // Thin grab handle at the top while streaming; tap it for the control sheet.
@@ -89,6 +90,27 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private val COACH_ENABLED = false
     private var rootRef: FrameLayout? = null
     private var searchSlow = false
+    private lateinit var finder: MacFinder
+
+    private fun refreshMacs() {
+        startPanel.macs = finder.macs.map { it.name }
+        if (client?.phase == 0 || client == null) startPanel.render(0, "", false, slow = searchSlow)
+    }
+
+    /// Ask one Mac from the list to start the display; its tunnel comes up and the usual connect loop takes over.
+    private fun callMac(i: Int) {
+        val m = finder.macs.getOrNull(i) ?: return
+        startPanel.callStatus = "Asking ${m.name}…"; startPanel.render(0, "", false, slow = searchSlow)
+        finder.call(m) { r ->
+            startPanel.callStatus = when {
+                r == "OK" -> "${m.name} is starting. One moment…"
+                r == "DENIED" -> "Not allowed on the Mac. Tap again and press Allow there."
+                r == "NOPHONE" -> "Plug this phone into ${m.name} with the cable, then tap again."
+                else -> "Could not reach ${m.name}. Same Wi-Fi? $r"
+            }
+            if (client?.phase == 0 || client == null) startPanel.render(0, "", false, slow = searchSlow)
+        }
+    }
 
     /// Send the bundled Mac app (a zip) through the share sheet: Quick Share, Drive, mail, anything the Mac can reach.
     private fun shareMacApp() {
@@ -136,8 +158,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         rootRef?.addView(card, FrameLayout.LayoutParams(Ui.dpi(this, 340f), -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = Ui.dpi(this@MainActivity, 28f) })
     }
 
-    override fun onStart() { super.onStart(); clipboard.addPrimaryClipChangedListener(clipListener) }
-    override fun onStop() { clipboard.removePrimaryClipChangedListener(clipListener); super.onStop() }
+    override fun onStart() { super.onStart(); clipboard.addPrimaryClipChangedListener(clipListener); finder.start() }
+    override fun onStop() { clipboard.removePrimaryClipChangedListener(clipListener); finder.stop(); super.onStop() }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -153,7 +175,10 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         val c = client
         if (c != null) { c.updateScreen(width, height); return }
-        val hz = display?.refreshRate?.toInt() ?: 60
+        // The rate the panel can do, not the rate it runs at right now: an idle screen often sits at 60 and the Mac would never offer 120.
+        val d = display
+        val hz = d?.supportedModes?.filter { it.physicalWidth == d.mode.physicalWidth && it.physicalHeight == d.mode.physicalHeight }
+            ?.maxOfOrNull { Math.round(it.refreshRate) } ?: d?.refreshRate?.toInt() ?: 60
         client = Client(holder.surface, width, height, hz, intent?.getIntExtra("dec", 5) ?: 5, intent?.getIntExtra("panel", 0) ?: 0, autoStart) { _ ->
             runOnUiThread { if (sheet.visibility == View.VISIBLE) refreshSheet() }
         }.also {
