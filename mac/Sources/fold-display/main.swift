@@ -108,7 +108,9 @@ var phoneName = ""
 var phoneSize = (0, 0)
 let phoneHzFile = NSHomeDirectory() + "/.config/folddisplay/phone-hz.txt"
 /// Highest refresh rate the phone reported last time, so the menu offers it before the phone connects.
-var phoneHz = Int((try? String(contentsOfFile: phoneHzFile, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") ?? 60
+let phoneSaved = ((try? String(contentsOfFile: phoneHzFile, encoding: .utf8)) ?? "").split(separator: " ").compactMap { Int($0) }   // hz [width height]
+var phoneHz = phoneSaved.first ?? 60
+let savedSize = phoneSaved.count >= 3 ? (phoneSaved[1], phoneSaved[2]) : (0, 0)   // only for the menu labels; phoneSize stays 0 until the phone connects
 /// Size and refresh rate the Mac should stream, from the phone's screen and the choices in the menu.
 func displayTarget() -> (w: Int, h: Int, fps: Int) {
     let (w, h) = displayPrefs.size(native: phoneSize, fixed: fixedSize != nil)
@@ -126,7 +128,7 @@ server.onClient = { up, hello in
     phoneSize = fixedSize ?? (h.w & ~1, h.h & ~1)
     phoneHz = max(h.hz, 60)
     try? FileManager.default.createDirectory(atPath: (phoneHzFile as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-    try? String(phoneHz).write(toFile: phoneHzFile, atomically: true, encoding: .utf8)
+    try? "\(phoneHz) \(phoneSize.0) \(phoneSize.1)".write(toFile: phoneHzFile, atomically: true, encoding: .utf8)
     log("phone connected: \(phoneName), screen \(h.w)x\(h.h) @\(h.hz) Hz")
     if streaming { applyDisplay() }   // rotation or fold while streaming
     else { server.sendReady() }
@@ -250,7 +252,7 @@ MainActor.assumeIsolated {
     model.cable = { adb.cable }
     model.phoneList = { (adb.phones.map { ($0.serial, $0.name) }, adb.active) }
     model.choosePhone = { adb.choose($0) }
-    model.displayInfo = { (displayPrefs.hz, displayPrefs.scale, DisplayPrefs.hzChoices(maxHz: phoneHz), DisplayPrefs.scales.map { ($0, displayPrefs.label(native: phoneSize, scale: $0)) }) }
+    model.displayInfo = { (displayPrefs.hz, displayPrefs.scale, DisplayPrefs.hzChoices(maxHz: phoneHz), DisplayPrefs.scales.map { ($0, displayPrefs.label(native: phoneSize.0 > 0 ? phoneSize : savedSize, scale: $0)) }) }
     model.chooseDisplay = { hz, scale in
         if let hz = hz { displayPrefs.hz = hz }
         if let scale = scale { displayPrefs.scale = scale }

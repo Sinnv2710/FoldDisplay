@@ -158,6 +158,8 @@ struct PermissionsCard: View {
 }
 
 struct PopoverView: View {
+    /// "85%  ·  1856×1672", or just "85%" while the phone's size is not known yet.
+    static func sizeText(_ s: (Int, String)) -> String { s.1 == "\(s.0)%" ? s.1 : "\(s.0)%  ·  \(s.1)" }
     @ObservedObject var m: AppModel
 
     var body: some View {
@@ -219,9 +221,9 @@ struct PopoverView: View {
                 if m.sizes.isEmpty { Text("Connect the phone to see the sizes.").font(.system(size: 11)).foregroundStyle(Color.muted) }
                 else {
                     Menu {
-                        ForEach(m.sizes, id: \.0) { s in Button((m.scale == s.0 ? "✓ " : "") + "\(s.0)%  ·  \(s.1)") { m.setScale(s.0) } }
+                        ForEach(m.sizes, id: \.0) { s in Button((m.scale == s.0 ? "✓ " : "") + Self.sizeText(s)) { m.setScale(s.0) } }
                     } label: {
-                        HStack { Text(m.sizes.first { $0.0 == m.scale }.map { "\($0.0)%  ·  \($0.1)" } ?? "\(m.scale)%").font(.system(size: 12)).foregroundStyle(Color(white: 0.93)); Spacer(); Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Color.muted) }
+                        HStack { Text(m.sizes.first { $0.0 == m.scale }.map { Self.sizeText($0) } ?? "\(m.scale)%").font(.system(size: 12)).foregroundStyle(Color(white: 0.93)); Spacer(); Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Color.muted) }
                             .padding(.horizontal, 10).padding(.vertical, 6).background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.1)))
                     }.menuStyle(.borderlessButton).menuIndicator(.hidden)
                 }
