@@ -106,7 +106,9 @@ let controller = Controller()
 
 var phoneName = ""
 var phoneSize = (0, 0)
-var phoneHz = 60
+let phoneHzFile = NSHomeDirectory() + "/.config/folddisplay/phone-hz.txt"
+/// Highest refresh rate the phone reported last time, so the menu offers it before the phone connects.
+var phoneHz = Int((try? String(contentsOfFile: phoneHzFile, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") ?? 60
 /// Size and refresh rate the Mac should stream, from the phone's screen and the choices in the menu.
 func displayTarget() -> (w: Int, h: Int, fps: Int) {
     let (w, h) = displayPrefs.size(native: phoneSize, fixed: fixedSize != nil)
@@ -123,6 +125,8 @@ server.onClient = { up, hello in
     phoneName = h.name.isEmpty ? "Phone" : h.name
     phoneSize = fixedSize ?? (h.w & ~1, h.h & ~1)
     phoneHz = max(h.hz, 60)
+    try? FileManager.default.createDirectory(atPath: (phoneHzFile as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+    try? String(phoneHz).write(toFile: phoneHzFile, atomically: true, encoding: .utf8)
     log("phone connected: \(phoneName), screen \(h.w)x\(h.h) @\(h.hz) Hz")
     if streaming { applyDisplay() }   // rotation or fold while streaming
     else { server.sendReady() }
