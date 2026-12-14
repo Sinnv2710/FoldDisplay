@@ -185,7 +185,8 @@ class StartPanel(c: Context, private val onConnect: () -> Unit, private val onCl
                 addView(step(3, "Allow USB debugging here when asked"))
             }, 16f)
             add(Ui.button(c, "Send the Mac app", "primary", onShare), 20f)
-            add(Ui.sub(c, "No USB debugging prompt? Settings, About phone, tap Build number 7 times, then Developer options, USB debugging."), 14f)
+            add(Ui.sub(c, "Cable already in? Check that FoldDisplay is running in the Mac menu bar, and unplug and plug the cable once. If it stays empty, quit and open FoldDisplay on the Mac."), 14f)
+            add(Ui.sub(c, "No USB debugging prompt? Settings, About phone, tap Build number 7 times, then Developer options, USB debugging."), 10f)
             add(Ui.button(c, "Close", "quiet", onClose), 10f)
         } else if (phase == 0) {
             add(RadarView(c))

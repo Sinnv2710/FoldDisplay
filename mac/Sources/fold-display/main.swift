@@ -171,10 +171,29 @@ server.start()
 
 let adb = Adb(serial: opts["--serial"], port: port, hud: !flags.contains("--no-hud"), launchOnPlug: flags.contains("--launch"))
 if !flags.contains("--no-adb") {
+    // The poll loop keeps `adb reverse` alive. A watchdog restarts the loop when it has not finished a round for 30 s
+    // (a stuck adb call), so the phone never loses its cable path for good.
+    let pollLock = NSLock()
+    var pollGen = 0
+    var pollBeat = Date()
+    func startPollLoop() {
+        pollLock.lock(); pollGen += 1; let gen = pollGen; pollBeat = Date(); pollLock.unlock()
+        Thread.detachNewThread {
+            while true {
+                pollLock.lock(); let cur = pollGen; pollLock.unlock()
+                if cur != gen { return }
+                adb.poll()
+                pollLock.lock(); if pollGen == gen { pollBeat = Date() }; pollLock.unlock()
+                Thread.sleep(forTimeInterval: 3)
+            }
+        }
+    }
+    startPollLoop()
     Thread.detachNewThread {
         while true {
-            adb.poll()
-            Thread.sleep(forTimeInterval: 3)
+            Thread.sleep(forTimeInterval: 10)
+            pollLock.lock(); let stale = Date().timeIntervalSince(pollBeat) > 30; pollLock.unlock()
+            if stale { log("watchdog: adb poll stuck for 30 s, restarting it"); adb.run(["start-server"], timeout: 8); startPollLoop() }
         }
     }
 }
